@@ -26,7 +26,23 @@ Issue #2 Add the issue-reference check
 
 Start the description with `Closes #<number>` so the issue closes on merge; the pull request template does this for you. The `issue-reference` check fails a pull request whose branch or commits break the rules above, and warns when `Closes #<number>` is missing.
 
-## Local hook
+## Formatting
+
+Perl code is formatted with perltidy using the repository's `.perltidyrc`. Perl files are `*.pm`, `*.pl`, `*.t` and `*.PL`; fixtures under `t/fixtures/` are left alone. perltidy's output changes between releases, so install the version CI uses, which `tools/tidy-check --version` prints:
+
+```bash
+cpanm Perl::Tidy@$(tools/tidy-check --version)
+```
+
+Tidy files in place from the repository root:
+
+```bash
+perltidy -b -bext=/ lib/Test/CodeAudit.pm
+```
+
+`tools/tidy-check` lists every tracked Perl file that is not tidy. The `perltidy` check runs it on pull requests and on pushes to `main`.
+
+## Local hooks
 
 Catch mistakes before pushing by enabling the repository's hooks once per clone:
 
@@ -35,3 +51,5 @@ git config core.hooksPath .githooks
 ```
 
 The `commit-msg` hook applies the same commit rules locally, taking the issue number from the branch name, including while rewording during a rebase.
+
+The `pre-commit` hook runs `tools/tidy-check --staged`, which checks the staged contents of the Perl files being committed. Without perltidy installed, it warns and lets the commit through.
