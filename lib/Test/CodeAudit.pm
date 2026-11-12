@@ -15,15 +15,15 @@ use Scalar::Util qw(blessed);
 use Test::Builder;
 use re qw(is_regexp regexp_pattern);
 
-our @EXPORT = qw(ok_code_audit);
+# A test module exports its assertion by default, as Test::More does
+our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
 
 # The directory the process started in. Caller file names are recorded at
 # compile time relative to it, so they still resolve after a test changes
 # directory.
 my $START_DIR = Cwd::getcwd();
 
-my %ARGUMENTS = map { $_ => 1 }
-    qw(name pattern rules directory include_exts exclude_exts exclude_paths root);
+my %ARGUMENTS   = map { $_ => 1 } qw(name pattern rules directory include_exts exclude_exts exclude_paths root);
 my %RULE_KEYS   = map { $_ => 1 } qw(name pattern);
 my @BUILD_FILES = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
 my %TEST_DIRS   = map { $_ => 1 } qw(t xt qa);
@@ -32,7 +32,8 @@ my %TEST_DIRS   = map { $_ => 1 } qw(t xt qa);
 my %ROOT_CACHE;
 
 sub ok_code_audit {
-    my $result = _audit( _caller_file(), @_ );
+    my @args   = @_;
+    my $result = _audit( _caller_file(), @args );
 
     # Called directly by the test, like Test::More's ok(), so the default
     # $Test::Builder::Level reports the caller's file and line
@@ -53,28 +54,20 @@ sub _audit {
     my ( $caller_file, @args ) = @_;
 
     confess 'ok_code_audit takes name => value pairs' if @args % 2;
-    my %args = @args;
+    my %args    = @args;
     my @unknown = sort grep { !$ARGUMENTS{$_} } keys %args;
     confess "ok_code_audit: unknown argument(s): @unknown" if @unknown;
 
-    my $rules    = _rules( \%args );
-    my $single   = exists $args{pattern};
-    my @dirs     = _paths( 'directory', $args{directory}, 1 );
-    my @excludes = exists $args{exclude_paths}
+    my $rules  = _rules( \%args );
+    my $single = exists $args{pattern};
+    my @dirs   = _paths( 'directory', $args{directory}, 1 );
+    my @excludes
+        = exists $args{exclude_paths}
         ? _paths( 'exclude_paths', $args{exclude_paths}, 0 )
         : ();
     my ( $ext_mode, $exts ) = _extensions( \%args );
 
-    my $name;
-    if ( exists $args{name} ) {
-        confess 'ok_code_audit: name must be a string' unless _is_string( $args{name} );
-        $name = $args{name};
-    }
-    else {
-        $name = $single
-            ? "code audit: $rules->[0]{original}"
-            : 'code audit: ' . @$rules . ' rules';
-    }
+    my $name = _name( \%args, $single, $rules );
 
     my ( $root, $root_problem ) = _root( \%args, $caller_file );
     my @problems;
@@ -84,49 +77,10 @@ sub _audit {
         push @problems, $root_problem;
     }
 
-    my @search;
-    for my $dir (@dirs) {
-        my $abs = _absolute( $dir, $root );
-        next unless defined $abs;
-        if ( !-e $abs ) {
-            push @problems, "directory '$dir' does not exist ($abs)";
-        }
-        elsif ( !-d $abs ) {
-            push @problems, "directory '$dir' is not a directory ($abs)";
-        }
-        else {
-            push @search, _real($abs);
-        }
-    }
-
-    my %exclude;
-    for my $path (@excludes) {
-        my $abs = _absolute( $path, $root );
-        $exclude{ _real($abs) } = 1 if defined $abs;
-    }
-
-    my @files = _files( \@search, \%exclude, $ext_mode, $exts );
-
-    my @matches;
-    for my $file (@files) {
-        my $text;
-        if ( open my $fh, '<:raw', $file ) {
-            local $/;
-            $text = <$fh>;
-            close $fh;
-        }
-        else {
-            push @problems, 'cannot read ' . _display( $file, $root ) . ": $!";
-            next;
-        }
-        $text = '' unless defined $text;
-        my @hits = grep { $text =~ $_->{pattern} } @$rules;
-        push @matches, {
-            file    => $file,
-            display => _display( $file, $root ),
-            rules   => [ map { $_->{name} } @hits ],
-        } if @hits;
-    }
+    my @search  = _search_dirs( \@dirs, $root, \@problems );
+    my %exclude = map { ( _real($_) => 1 ) } grep {defined} map { _absolute( $_, $root ) } @excludes;
+    my @files   = _files( \@search, \%exclude, $ext_mode, $exts );
+    my @matches = _scan( \@files, $rules, $root, \@problems );
 
     if ( @search && !@files ) {
         push @problems, 'no files to audit under ' . join( ', ', @dirs );
@@ -145,10 +99,72 @@ sub _audit {
     };
 }
 
+# The test name: the name argument, or one made from the pattern or rules
+sub _name {
+    my ( $args, $single, $rules ) = @_;
+    if ( exists $args->{name} ) {
+        confess 'ok_code_audit: name must be a string' unless _is_string( $args->{name} );
+        return $args->{name};
+    }
+    return $single ? "code audit: $rules->[0]{original}" : 'code audit: ' . @$rules . ' rules';
+}
+
+# The directories to search, as real paths; a directory that is missing or
+# not a directory adds a problem instead
+sub _search_dirs {
+    my ( $dirs, $root, $problems ) = @_;
+    my @search;
+    for my $dir (@$dirs) {
+        my $abs = _absolute( $dir, $root );
+        next unless defined $abs;
+        if ( !-e $abs ) {
+            push @$problems, "directory '$dir' does not exist ($abs)";
+        } elsif ( !-d $abs ) {
+            push @$problems, "directory '$dir' is not a directory ($abs)";
+        } else {
+            push @search, _real($abs);
+        }
+    }
+    return @search;
+}
+
+# The files that match a rule, each with the names of the rules it matches;
+# a file that cannot be read adds a problem instead
+sub _scan {
+    my ( $files, $rules, $root, $problems ) = @_;
+    my @matches;
+    for my $file (@$files) {
+        my $text = _slurp($file);
+        if ( !defined $text ) {
+            push @$problems, 'cannot read ' . _display( $file, $root ) . ": $!";
+            next;
+        }
+        my @hits = grep { $text =~ $_->{pattern} } @$rules;
+        next unless @hits;
+        push @matches,
+            {
+            file    => $file,
+            display => _display( $file, $root ),
+            rules   => [ map { $_->{name} } @hits ],
+            };
+    }
+    return @matches;
+}
+
+# A file's contents, or undef with $! set when it cannot be read
+sub _slurp {
+    my ($file) = @_;
+    open my $fh, '<:raw', $file or return;
+    local $/ = undef;
+    my $text = <$fh>;
+    close $fh or return;
+    return defined $text ? $text : '';
+}
+
 # pattern => qr// or rules => [ { pattern => qr//, name => '...' }, ... ],
 # normalised to a list of { name, pattern (with /m), original }
 sub _rules {
-    my ($args) = @_;
+    my ($args)      = @_;
     my $has_pattern = exists $args->{pattern};
     my $has_rules   = exists $args->{rules};
     confess 'ok_code_audit: give pattern or rules, not both' if $has_pattern && $has_rules;
@@ -176,11 +192,12 @@ sub _rules {
             unless is_regexp($re);
         confess "ok_code_audit: $label name must be a string"
             if exists $rule->{name} && !_is_string( $rule->{name} );
-        push @rules, {
+        push @rules,
+            {
             name     => exists $rule->{name} ? $rule->{name} : "$re",
             pattern  => _with_m($re),
             original => $re,
-        };
+            };
     }
     return \@rules;
 }
@@ -210,7 +227,7 @@ sub _paths {
     confess "ok_code_audit: $label must not be an empty list" if $required && !@list;
     for my $path (@list) {
         confess "ok_code_audit: $label must be paths: strings, or objects that stringify"
-            unless defined $path && ( !ref $path || blessed $path );
+            if !defined $path || ( ref $path && !blessed $path );
         confess "ok_code_audit: $label must not contain an empty path" if "$path" eq '';
     }
     return map {"$_"} @list;
@@ -251,32 +268,25 @@ sub _root {
         my ($given) = _paths( 'root', $args->{root}, 1 );
         if ( File::Spec->file_name_is_absolute($given) ) {
             $root = $given;
-        }
-        elsif ( defined $caller_dir ) {
+        } elsif ( defined $caller_dir ) {
             $root = File::Spec->catdir( $caller_dir, $given );
+        } else {
+            return ( undef, "cannot resolve root '$given': the calling file is unknown, so give an absolute root" );
         }
-        else {
-            return ( undef,
-                "cannot resolve root '$given': the calling file is unknown, so give an absolute root" );
-        }
-    }
-    elsif ( defined $ENV{TEST_CODEAUDIT_ROOT} && $ENV{TEST_CODEAUDIT_ROOT} ne '' ) {
+    } elsif ( defined $ENV{TEST_CODEAUDIT_ROOT} && $ENV{TEST_CODEAUDIT_ROOT} ne '' ) {
         $root = $ENV{TEST_CODEAUDIT_ROOT};
         confess "TEST_CODEAUDIT_ROOT must be an absolute path, not '$root'"
             unless File::Spec->file_name_is_absolute($root);
-    }
-    elsif ( defined $caller_dir ) {
+    } elsif ( defined $caller_dir ) {
         $root = _detect_root($caller_dir);
-        return ( undef,
-            "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT" )
+        return ( undef, "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT" )
             unless defined $root;
-    }
-    else {
+    } else {
         return ( undef,
             'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT' );
     }
 
-    return ( undef, "root '$root' is not a directory" ) unless -d $root;
+    return ( undef,        "root '$root' is not a directory" ) unless -d $root;
     return ( _real($root), undef );
 }
 
@@ -296,7 +306,7 @@ sub _detect_root {
         }
     }
     if ( !defined $root ) {
-      CANDIDATE:
+    CANDIDATE:
         for my $candidate (@ancestors) {
             for my $file (@BUILD_FILES) {
                 if ( -f File::Spec->catfile( $candidate, $file ) ) {
@@ -325,7 +335,9 @@ sub _ancestors {
     my ($dir) = @_;
     my ( $volume, $dirs ) = File::Spec->splitpath( File::Spec->canonpath($dir), 1 );
     my @parts = File::Spec->splitdir($dirs);
-    pop @parts while @parts > 1 && $parts[-1] eq '';
+    while ( @parts > 1 && $parts[-1] eq '' ) {
+        pop @parts;
+    }
     my @ancestors;
     while (@parts) {
         push @ancestors, File::Spec->catpath( $volume, File::Spec->catdir(@parts), '' );
@@ -349,8 +361,8 @@ sub _files {
                     }
                     return unless -f $path;
                     if ($ext_mode) {
-                        my $base = ( File::Spec->splitpath($path) )[2];
-                        my ($ext) = $base =~ /.\.([^.]+)\z/s;
+                        my $base   = ( File::Spec->splitpath($path) )[2];
+                        my ($ext)  = $base =~ /.\.([^.]+)\z/s;
                         my $listed = defined $ext && $exts->{$ext};
                         return if $ext_mode eq 'include' ? !$listed : $listed;
                     }
@@ -360,7 +372,8 @@ sub _files {
             $dir
         );
     }
-    return sort @files;
+    my @sorted = sort @files;
+    return @sorted;
 }
 
 sub _diagnostics {
@@ -376,8 +389,7 @@ sub _diagnostics {
             push @lines, sprintf '  %d of %d %s under %s match %s:',
                 scalar @$matches, $scanned, $files, $under, $result->{rules}[0]{pattern};
             push @lines, map {"    $_->{display}"} @$matches;
-        }
-        else {
+        } else {
             my $count = @{ $result->{rules} };
             push @lines, sprintf '  %d of %d %s under %s match 1 or more of %d %s:',
                 scalar @$matches, $scanned, $files, $under, $count,
