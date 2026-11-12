@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+#
+# critic-check: run perlcritic with .perlcriticrc on the Perl files and list
+# each violation.
+#
+#   tools/critic-check             every tracked Perl file (CI)
+#   tools/critic-check --staged    the staged contents of staged Perl files
+#                                  (the pre-commit hook)
+#   tools/critic-check --version   the pinned Perl::Critic version
+#
+# Perl files are *.pm, *.pl, *.t and *.PL. Fixtures under t/fixtures/ are
+# sample code for the tests and are not checked.
+#
+# Exit status: 0 no violations, 1 some violation, 2 perlcritic is missing or
+# failed, or the arguments are wrong.
+
+# New Perl::Critic releases add and change policies, so CI installs this
+# version and a different local version only warns
+PERLCRITIC_VERSION=1.156
+
+case ${1-} in
+    --version)
+        echo "$PERLCRITIC_VERSION"
+        exit 0
+        ;;
+    --staged) staged=1 ;;
+    '') staged= ;;
+    *)
+        echo "usage: tools/critic-check [--staged | --version]" >&2
+        exit 2
+        ;;
+esac
+
+root=$(git rev-parse --show-toplevel) || exit 2
+cd "$root" || exit 2
+
+if ! command -v perlcritic >/dev/null 2>&1; then
+    echo "critic-check: perlcritic not found; install Perl::Critic $PERLCRITIC_VERSION (cpanm Perl::Critic@$PERLCRITIC_VERSION)" >&2
+    exit 2
+fi
+have=$(perlcritic --version)
+if [ "$have" != "$PERLCRITIC_VERSION" ]; then
+    echo "critic-check: warning: perlcritic is $have, but CI uses $PERLCRITIC_VERSION; results may differ" >&2
+fi
+
+pathspec=('*.pm' '*.pl' '*.t' '*.PL' ':(exclude)t/fixtures/')
+
+files=()
+while IFS= read -r -d '' file; do
+    files+=("$file")
+done < <(
+    if [ -n "$staged" ]; then
+        git diff --cached --name-only -z --diff-filter=ACMR -- "${pathspec[@]}"
+    else
+        git ls-files -z -- "${pathspec[@]}"
+    fi
+)
+[ ${#files[@]} -gt 0 ] || exit 0
+
+profile=$root/.perlcriticrc
+if [ -n "$staged" ]; then
+    # Check what will be committed: copy the staged files, and the staged
+    # profile when there is one, to a temporary tree with the same paths
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/critic-check.XXXXXX") || exit 2
+    trap 'rm -rf "$tmp"' EXIT
+    git checkout-index --prefix="$tmp/" -- "${files[@]}" || exit 2
+    if git cat-file -e :.perlcriticrc 2>/dev/null; then
+        git show :.perlcriticrc >"$tmp/.perlcriticrc" || exit 2
+        profile=$tmp/.perlcriticrc
+    fi
+    cd "$tmp" || exit 2
+fi
+
+# The paths are relative, so the output names files as they are in the
+# repository; stdin is closed so perlcritic never waits on it
+perlcritic --profile "$profile" --quiet -- "${files[@]}" </dev/null
+case $? in
+    0) exit 0 ;;
+    2)
+        echo "Fix these Perl::Critic violations, or change .perlcriticrc where a policy does not fit." >&2
+        exit 1
+        ;;
+    *) exit 2 ;;
+esac

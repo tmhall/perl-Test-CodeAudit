@@ -1,0 +1,58 @@
+# Perl::Critic profile.  Severity 2; lower it as the code is cleaned up.
+severity           = 2
+verbose            = %f:%l:%c [%s %p] %m\n
+program-extensions = .pl .t
+
+# perltidy is enforced on its own, against .perltidyrc and the pinned Perl::Tidy
+[-CodeLayout::RequireTidyCode]
+
+# die and warn are the app's own messages, not errors from a caller's misuse
+[-ErrorHandling::RequireCarping]
+
+# pod2usage exits
+[Subroutines::RequireFinalReturn]
+terminal_funcs = pod2usage
+
+# Disabling only a named warning category, such as no warnings 'redefine', is deliberate
+[TestingAndDebugging::ProhibitNoWarnings]
+allow_with_category_restriction = 1
+
+# Short patterns read fine without /x
+[RegularExpressions::RequireExtendedFormatting]
+minimum_regex_length_to_complain_about = 20
+
+# Tests match long literal messages, which are not complex
+[RegularExpressions::ProhibitComplexRegexes]
+max_characters = 80
+
+# Moose builders, _build_*, are called by Moose rather than by name
+[Subroutines::ProhibitUnusedPrivateSubroutines]
+private_name_regex = _(?!build_)\w+
+
+# /s and /m change only patterns that use . or ^ and $ against multi-line strings
+[-RegularExpressions::RequireDotMatchAnything]
+[-RegularExpressions::RequireLineBoundaryMatching]
+
+# '' and ',' read more plainly than q{} and q{,}
+[-ValuesAndExpressions::ProhibitEmptyQuotes]
+[-ValuesAndExpressions::ProhibitNoisyQuotes]
+
+# Explicit test plans count their subtests
+[-ValuesAndExpressions::ProhibitMagicNumbers]
+
+# The distribution is versioned by App::perlc alone
+[-Modules::RequireVersionVar]
+
+# Postfix dereference needs Perl 5.24, and MIN_PERL_VERSION is 5.010
+[-References::ProhibitDoubleSigils]
+
+# POD has the sections a reader needs, not a fixed template
+[-Documentation::RequirePodSections]
+
+# Errors, exit status, the program name, the PID, slurping and the running perl
+[Variables::ProhibitPunctuationVars]
+allow = $! $@ $? $0 $$ $/ $^X
+
+# Guard clauses and one-line loops
+[ControlStructures::ProhibitPostfixControls]
+allow = if unless for foreach

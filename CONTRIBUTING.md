@@ -42,6 +42,16 @@ perltidy -b -bext=/ lib/Test/CodeAudit.pm
 
 `tools/tidy-check` lists every tracked Perl file that is not tidy. The `perltidy` check runs it on pull requests and on pushes to `main`.
 
+## Perl::Critic
+
+Perl code must pass perlcritic with the repository's `.perlcriticrc`, on the same files as perltidy. New Perl::Critic releases add and change policies, so install the version CI uses, which `tools/critic-check --version` prints:
+
+```bash
+cpanm Perl::Critic@$(tools/critic-check --version)
+```
+
+`tools/critic-check` lists each violation with its file, line and policy. Fix the code, or change `.perlcriticrc` in the same pull request when a policy does not fit, with a comment saying why. The `perlcritic` check runs it on pull requests and on pushes to `main`.
+
 ## Local hooks
 
 Catch mistakes before pushing by enabling the repository's hooks once per clone:
@@ -52,4 +62,4 @@ git config core.hooksPath .githooks
 
 The `commit-msg` hook applies the same commit rules locally, taking the issue number from the branch name, including while rewording during a rebase.
 
-The `pre-commit` hook runs `tools/tidy-check --staged`, which checks the staged contents of the Perl files being committed. Without perltidy installed, it warns and lets the commit through.
+The `pre-commit` hook runs `tools/tidy-check --staged` and `tools/critic-check --staged`, which check the staged contents of the Perl files being committed. When perltidy or perlcritic is not installed, it warns, skips that check and lets the commit through.
