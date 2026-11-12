@@ -1,0 +1,69 @@
+name: issue-reference
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  issue-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Event values are passed through env, never interpolated into the script
+      - name: Check the branch, commits and issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [[ ! $BRANCH =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
+              echo "::error::branch '$BRANCH' is not an issue branch; name it issue-<number>-<short-name>, such as issue-48-github-enforcement"
+              exit 1
+          fi
+          issue=${BASH_REMATCH[1]}
+          status=0
+          # The issue exists, is open, and is not a pull request; a closed
+          # issue is most often a mistyped number, so reopen it, or open a new
+          # issue, for follow-up work
+          if ! info=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" \
+                  --jq '[.state, (.pull_request != null)] | @tsv' 2>/dev/null); then
+              echo "::error::issue #$issue from branch $BRANCH does not exist"
+              exit 1
+          fi
+          IFS=$'\t' read -r state is_pr <<<"$info"
+          if [ "$is_pr" = true ]; then
+              echo "::error::#$issue from branch $BRANCH is a pull request, not an issue"
+              status=1
+          elif [ "$state" != open ]; then
+              echo "::error::issue #$issue from branch $BRANCH is $state; reopen it, or open a new issue for follow-up work"
+              status=1
+          fi
+          # Every commit in the pull request, except merges, names the issue;
+          # fixup!, squash! and amend! prefixes are allowed as in the hook
+          while IFS= read -r line; do
+              sha=${line%% *}
+              subject=${line#* }
+              s=$subject
+              while [[ $s =~ ^(fixup|squash|amend)!\ (.*)$ ]]; do
+                  s=${BASH_REMATCH[2]}
+              done
+              if [[ ! $s =~ ^Issue\ \#$issue\ [^[:space:]] ]]; then
+                  echo "::error::commit ${sha:0:7} must start with 'Issue #$issue ': $subject"
+                  status=1
+              fi
+          done < <(git log --no-merges --format='%H %s' "$BASE_SHA..$HEAD_SHA")
+          # Not required, but lets GitHub close the issue on merge
+          if ! grep -Eiq "\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#$issue\b" <<<"$PR_BODY"; then
+              echo "::warning::the description has no 'Closes #$issue', so the issue stays open after merge"
+          fi
+          exit $status

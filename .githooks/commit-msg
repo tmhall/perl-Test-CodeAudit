@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+#
+# commit-msg hook: every commit subject starts with "Issue #<number> ".
+#
+# On an issue branch (issue-<number>-<short-name>) the number must match the
+# branch. fixup!, squash! and amend! prefixes are allowed, and merge commits
+# are exempt, the same rules .github/workflows/issue-reference.yml applies to
+# pull requests.
+#
+# Install once per clone:  git config core.hooksPath .githooks
+
+msg_file=$1
+
+# Merge commits are exempt, as in CI
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    exit 0
+fi
+
+# The subject is the first line that is neither blank nor a comment. Git
+# hands this hook the message before stripping comments, so comment lines are
+# skipped here. (A -m or -F message whose first line starts with the comment
+# character keeps that line as its subject; the pull request check catches
+# that rare case.)
+comment_char=$(git config core.commentChar)
+case $comment_char in '' | auto) comment_char='#' ;; esac
+subject=
+while IFS= read -r line || [ -n "$line" ]; do
+    if [ "${line:0:1}" = "$comment_char" ]; then
+        continue
+    fi
+    if [[ $line =~ [^[:space:]] ]]; then
+        subject=$line
+        break
+    fi
+done <"$msg_file"
+
+# An empty message: let git abort the commit with its own message
+if [ -z "$subject" ]; then
+    exit 0
+fi
+
+# The current branch; during a rebase HEAD is detached, so use the branch
+# being rebased
+branch=$(git symbolic-ref --short -q HEAD)
+if [ -z "$branch" ]; then
+    git_dir=$(git rev-parse --git-dir)
+    for f in "$git_dir/rebase-merge/head-name" "$git_dir/rebase-apply/head-name"; do
+        if [ -f "$f" ]; then
+            branch=$(<"$f")
+            branch=${branch#refs/heads/}
+            break
+        fi
+    done
+fi
+
+s=$subject
+while [[ $s =~ ^(fixup|squash|amend)!\ (.*)$ ]]; do
+    s=${BASH_REMATCH[2]}
+done
+
+if [[ $branch =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
+    issue=${BASH_REMATCH[1]}
+    if [[ $s =~ ^Issue\ \#$issue\ [^[:space:]] ]]; then
+        exit 0
+    fi
+    echo "commit-msg: the subject must start with 'Issue #$issue ' (from branch $branch): $subject" >&2
+    exit 1
+fi
+
+if [[ $s =~ ^Issue\ \#[0-9]+\ [^[:space:]] ]]; then
+    if [ -n "$branch" ]; then
+        echo "commit-msg: warning: '$branch' is not an issue branch; name it issue-<number>-<short-name> or the pull request check will fail" >&2
+    fi
+    exit 0
+fi
+
+echo "commit-msg: the subject must start with 'Issue #<number> ': $subject" >&2
+exit 1

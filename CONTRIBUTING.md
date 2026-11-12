@@ -1,0 +1,37 @@
+# Contributing
+
+Every change starts from a GitHub issue, and every branch and commit names it.
+
+## Branches
+
+Name the branch `issue-<number>-<short-name>`, using lowercase letters, digits and hyphens:
+
+```
+issue-2-require-issue-references
+```
+
+The issue must exist and be open. If the work follows up on a closed issue, reopen it or open a new one.
+
+## Commits
+
+Start every commit subject with `Issue #<number> `, using the branch's issue number, followed by the summary:
+
+```
+Issue #2 Add the issue-reference check
+```
+
+`fixup!`, `squash!` and `amend!` prefixes are fine (`fixup! Issue #2 Add the issue-reference check`), so `git commit --fixup` and `git rebase --autosquash` work as usual. Merge commits are exempt.
+
+## Pull requests
+
+Start the description with `Closes #<number>` so the issue closes on merge; the pull request template does this for you. The `issue-reference` check fails a pull request whose branch or commits break the rules above, and warns when `Closes #<number>` is missing.
+
+## Local hook
+
+Catch mistakes before pushing by enabling the repository's hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The `commit-msg` hook applies the same commit rules locally, taking the issue number from the branch name, including while rewording during a rebase.
