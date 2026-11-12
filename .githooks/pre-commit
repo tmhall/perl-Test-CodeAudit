@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#
+# pre-commit hook: refuse a commit whose staged Perl files perltidy would
+# change, the same check .github/workflows/perltidy.yml runs on pull requests.
+#
+# Install once per clone:  git config core.hooksPath .githooks
+# Skip once:               git commit --no-verify
+
+root=$(git rev-parse --show-toplevel) || exit 1
+
+# Without perltidy, warn and let the commit through; CI still checks
+if ! command -v perltidy >/dev/null 2>&1; then
+    echo "pre-commit: perltidy not found, so Perl formatting was not checked; install Perl::Tidy $("$root/tools/tidy-check" --version)" >&2
+    exit 0
+fi
+
+exec "$root/tools/tidy-check" --staged

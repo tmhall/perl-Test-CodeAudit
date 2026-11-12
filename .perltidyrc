@@ -1,0 +1,12 @@
+# Perl Best Practices, with a longer line length and cuddled else
+-pbp
+-l=130
+--noblanks-before-comments
+-ce
+-cti=1
+-nolq
+-ntqw
+
+# -pbp turns on -st and -se; write output back to files (perltidy -b, editor tidy-on-save)
+-nst
+-nse

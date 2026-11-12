@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+#
+# tidy-check: list the Perl files that perltidy, run with .perltidyrc, would
+# change.
+#
+#   tools/tidy-check             every tracked Perl file (CI)
+#   tools/tidy-check --staged    the staged contents of staged Perl files
+#                                (the pre-commit hook)
+#   tools/tidy-check --version   the pinned Perl::Tidy version
+#
+# Perl files are *.pm, *.pl, *.t and *.PL. Fixtures under t/fixtures/ are
+# sample code for the tests and are not checked.
+#
+# Exit status: 0 all tidy, 1 some file is not tidy, 2 perltidy is missing or
+# failed, or the arguments are wrong.
+
+# perltidy's output changes between releases, so CI installs this version
+# and a different local version only warns
+PERLTIDY_VERSION=20260826
+
+case ${1-} in
+    --version)
+        echo "$PERLTIDY_VERSION"
+        exit 0
+        ;;
+    --staged) staged=1 ;;
+    '') staged= ;;
+    *)
+        echo "usage: tools/tidy-check [--staged | --version]" >&2
+        exit 2
+        ;;
+esac
+
+root=$(git rev-parse --show-toplevel) || exit 2
+cd "$root" || exit 2
+
+if ! command -v perltidy >/dev/null 2>&1; then
+    echo "tidy-check: perltidy not found; install Perl::Tidy $PERLTIDY_VERSION (cpanm Perl::Tidy@$PERLTIDY_VERSION)" >&2
+    exit 2
+fi
+have=$(perltidy --version | sed -n 's/^This is perltidy, v\([0-9.]*\).*/\1/p')
+if [ "$have" != "$PERLTIDY_VERSION" ]; then
+    echo "tidy-check: warning: perltidy is v${have:-unknown}, but CI uses v$PERLTIDY_VERSION; results may differ" >&2
+fi
+
+pathspec=('*.pm' '*.pl' '*.t' '*.PL' ':(exclude)t/fixtures/')
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/tidy-check.XXXXXX") || exit 2
+trap 'rm -rf "$tmp"' EXIT
+
+untidy=()
+failed=0
+while IFS= read -r -d '' file; do
+    if [ -n "$staged" ]; then
+        git show ":$file" >"$tmp/in" || { failed=1; continue; }
+    else
+        cp "$file" "$tmp/in" || { failed=1; continue; }
+    fi
+    # --profile ignores any ~/.perltidyrc; -st -se override the profile's
+    # -nst -nse so the result goes to stdout and errors to stderr
+    if ! perltidy --profile=.perltidyrc -st -se <"$tmp/in" >"$tmp/out" 2>"$tmp/err"; then
+        echo "tidy-check: perltidy failed on $file:" >&2
+        sed 's/^/    /' "$tmp/err" >&2
+        failed=1
+        continue
+    fi
+    if ! cmp -s "$tmp/in" "$tmp/out"; then
+        untidy+=("$file")
+    fi
+done < <(
+    if [ -n "$staged" ]; then
+        git diff --cached --name-only -z --diff-filter=ACMR -- "${pathspec[@]}"
+    else
+        git ls-files -z -- "${pathspec[@]}"
+    fi
+)
+
+if [ ${#untidy[@]} -gt 0 ]; then
+    echo "These files are not tidy:" >&2
+    printf '    %s\n' "${untidy[@]}" >&2
+    echo "Tidy them from the repository root with:" >&2
+    if [ -n "$staged" ]; then
+        echo "    perltidy -b -bext=/ ${untidy[*]} && git add ${untidy[*]}" >&2
+    else
+        echo "    perltidy -b -bext=/ ${untidy[*]}" >&2
+    fi
+    exit 1
+fi
+[ "$failed" -eq 0 ] || exit 2
+exit 0
