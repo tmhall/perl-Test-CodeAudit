@@ -2,7 +2,7 @@ use strict;
 use warnings;
 
 use File::Spec;
-use Test::More;
+use Test::More tests => 54;
 use Test::CodeAudit;
 
 # The tests call the module's private subs, and match long literal messages
@@ -100,5 +100,3 @@ dies_like( [ pattern => qr/x/, directory => 'lib', root => [ '.', '..' ] ], qr/r
     is( $@,          '',     'a valid call lives' );
     is( ref $result, 'HASH', 'and returns a result' );
 }
-
-done_testing;

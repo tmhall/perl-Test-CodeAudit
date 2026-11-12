@@ -2,7 +2,7 @@ use strict;
 use warnings;
 
 use File::Spec;
-use Test::More;
+use Test::More tests => 23;
 use Test::CodeAudit;
 
 # The tests call the module's private subs, and match long literal messages
@@ -99,5 +99,3 @@ ok( $result->{ok}, 'rules: no rule matching passes' );
 
 $result = audit( pattern => qr/x/, directory => 'lib', name => 'custom name' );
 is( $result->{name}, 'custom name', 'name argument' );
-
-done_testing;

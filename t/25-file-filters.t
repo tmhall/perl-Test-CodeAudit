@@ -2,7 +2,7 @@ use strict;
 use warnings;
 
 use File::Spec;
-use Test::More;
+use Test::More tests => 21;
 use Test::CodeAudit;
 
 # The tests call the module's private subs, and match long literal messages
@@ -131,5 +131,3 @@ is( scalar @{ $result->{matches} }, 3, 'the other directories are still searched
 
 $result = audit( pattern => $temp, directory => 'lib/Dirty.pm' );
 like( $result->{problems}[0], qr/directory 'lib\/Dirty\.pm' is not a directory/, 'a file given as directory fails' );
-
-done_testing;

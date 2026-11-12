@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More;
+use Test::More tests => 4;
 use Test::CodeAudit;
 
 # The distribution audits its own code
@@ -32,4 +32,13 @@ ok_code_audit(
     )
     or diag 'Start every test file with use strict; and use warnings;';
 
-done_testing;
+ok_code_audit(
+    name         => 'every test file declares its plan',
+    directory    => [ 't', 'xt' ],
+    include_exts => ['t'],
+    rules        => [
+        { name => 'no tests => N plan', pattern => qr/\A (?! .* \b tests \s* => \s* \d )/xs },
+        { name => 'uses done_testing',  pattern => qr/^ \s* done_testing \b/x },
+    ],
+    )
+    or diag 'Declare the plan with tests => N, so a test file that stops early fails.';

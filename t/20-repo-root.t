@@ -26,6 +26,7 @@ my %test_dirs = map { $_ => 1 } qw(t xt qa);
 for my $part ( File::Spec->splitdir($base) ) {
     plan skip_all => "the temporary directory $base is under a t/, xt/ or qa/ directory" if $test_dirs{$part};
 }
+plan tests => 23;
 
 sub path {
     my ($relative) = @_;
@@ -129,5 +130,3 @@ sub audit_root {
     );
     like( $result->{problems}[0], qr/is not a directory/, 'a root that does not exist fails' );
 }
-
-done_testing;
