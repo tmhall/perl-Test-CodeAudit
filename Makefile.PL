@@ -24,7 +24,7 @@ my %args = (
     TEST_REQUIRES => {
         'File::Temp'            => 0,
         'Test::Builder::Tester' => 0,
-        'Test::More'            => '0.88',
+        'Test::More'            => '0.96',
         'Test::Script'          => '1.29',
         'Test::Tester'          => '0.108',
     },
