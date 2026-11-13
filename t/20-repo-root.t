@@ -214,7 +214,6 @@ subtest 'ok_code_audit(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detec
 
 subtest 'ok_code_audit(...) with no root' => sub {
     my $nowhere = path_in_temp_dir('nothing/here');
-    my $missing = path_in_temp_dir('missing');
 
     my @cases = (
         {   test_name        => 'a relative directory fails',
@@ -229,12 +228,6 @@ subtest 'ok_code_audit(...) with no root' => sub {
             script        => 'nothing/here/x.t',
             args          => "directory => '${\ path_in_temp_dir('git/lib') }'",
             expected_root => '(none)',
-        },
-        {   test_name        => 'a root that does not exist fails',
-            tree             => ['git/.git/HEAD'],
-            script           => 'git/t/x.t',
-            args             => "directory => 'lib', root => '$missing'",
-            expected_failure => qr/root '\Q$missing\E' is not a directory/,
         },
         {   test_name        => 'a relative root with no calling file, as in a string eval, fails',
             tree             => ['git/.git/HEAD'],

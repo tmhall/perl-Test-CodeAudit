@@ -3,7 +3,9 @@ use warnings;
 
 use Test::More tests => 7;
 
+use Errno qw(EACCES);
 use File::Spec;
+use File::Temp qw(tempdir);
 use Test::Builder::Tester;
 
 use Test::CodeAudit;
@@ -44,12 +46,21 @@ test_diag(
 );
 test_test('rules name what each file broke');
 
-my $missing_root = File::Spec->catdir( File::Spec->rootdir, 'no', 'such', 'root' );
-test_out('not ok 1 - problem');
-test_fail(+1);
-ok_code_audit( root => $missing_root, name => 'problem', pattern => $temp, directory => 'lib' );
-test_diag("  root '$missing_root' is not a directory");
-test_test('a problem is reported as a diagnostic');
+SKIP: {
+    my $unreadable_dir = tempdir( CLEANUP => 1 );
+    my $unreadable     = File::Spec->catfile( $unreadable_dir, 'Secret.pm' );
+    open my $fh, '>', $unreadable or die "cannot create $unreadable: $!";
+    close $fh or die "cannot close $unreadable: $!";
+    chmod 0000, $unreadable or die "cannot chmod $unreadable: $!";
+    skip 'an unreadable file stays readable here, as for root or on Windows', 1 if -r $unreadable;
+
+    my $permission_denied = do { local $! = EACCES; "$!" };
+    test_out('not ok 1 - problem');
+    test_fail(+1);
+    ok_code_audit( root => $unreadable_dir, name => 'problem', pattern => $temp, directory => '.' );
+    test_diag("  cannot read Secret.pm: $permission_denied");
+    test_test('a problem is reported as a diagnostic');
+}
 
 # A helper that raises $Test::Builder::Level reports its own caller's line,
 # and relative roots resolve from that caller's file

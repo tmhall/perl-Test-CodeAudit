@@ -286,7 +286,9 @@ sub _root {
             'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT' );
     }
 
-    return ( undef,        "root '$root' is not a directory" ) unless -d $root;
+    # A root that was given, as an argument or in TEST_CODEAUDIT_ROOT, is a
+    # bug in the test setup if it is not a directory
+    confess "ok_code_audit: root '$root' is not a directory" unless -d $root;
     return ( _real($root), undef );
 }
 
@@ -590,9 +592,9 @@ Argument mistakes are fatal (C<confess>) rather than failing tests, because
 they are bugs in the test file: an unknown argument, both or neither of
 C<pattern> and C<rules>, a pattern that is not a C<qr//>, an empty or
 malformed C<rules> list, a missing C<directory> argument, a path in
-C<directory> that does not exist or is not a directory, or both
-C<include_exts> and C<exclude_exts>. A bad path in C<directory> stops the
-call before anything is searched.
+C<directory> that does not exist or is not a directory, a C<root> (or
+C<TEST_CODEAUDIT_ROOT>) that is not a directory, or both C<include_exts> and
+C<exclude_exts>. A bad path stops the call before anything is searched.
 
 =head2 ROOT_MARKERS
 
@@ -626,8 +628,8 @@ The C<root> argument.
 =item 2.
 
 The C<TEST_CODEAUDIT_ROOT> environment variable, which must be an absolute
-path (a relative value is a fatal error). Use it to set the root for a whole
-test suite.
+path to a directory (anything else is a fatal error). Use it to set the root
+for a whole test suite.
 
 =item 3.
 
@@ -671,8 +673,8 @@ With C<rules>, each file is followed by the names of the rules it broke:
     #     t/lib/Helper.pm: File::Temp
 
 Line numbers are deliberately not reported: open the file and search for the
-pattern. An unreadable file, or a root that cannot be found, also fails the
-test, with a diagnostic saying which.
+pattern. An unreadable file, or a root that cannot be found when a relative
+path needs one, also fails the test, with a diagnostic saying which.
 
 An audit with no files to scan, because the directories are empty or the
 filters leave nothing, passes: the rule still holds, and will catch a file
