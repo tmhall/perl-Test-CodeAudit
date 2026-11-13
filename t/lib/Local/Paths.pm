@@ -3,11 +3,13 @@ package Local::Paths;
 use strict;
 use warnings;
 
-use Exporter 5.57 qw(import);
-use File::Spec;
+BEGIN {
+    # Path helpers shared by the test files
+    our @EXPORT_OK = qw(native_path);
+}
 
-# Path helpers shared by the test files
-our @EXPORT_OK = qw(native_path);
+use Exporter 5.57 qw(import);    # first, so a module loaded below can import from this one
+use File::Spec;
 
 # A relative path written with /, in the platform's form, as ok_code_audit's
 # diagnostics show it

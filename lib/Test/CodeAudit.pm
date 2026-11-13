@@ -7,16 +7,18 @@ use re qw(is_regexp regexp_pattern);
 
 our $VERSION = '0.01';
 
+BEGIN {
+    # A test module exports its assertion by default, as Test::More does
+    our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
+}
+
+use Exporter 5.57 qw(import);           # first, so a module loaded below can import from this one
 use Carp qw(confess);
-use Cwd ();
-use Exporter 5.57 qw(import);
+use Cwd        ();
 use File::Find ();
 use File::Spec ();
 use Scalar::Util qw(blessed);
 use Test::Builder;
-
-# A test module exports its assertion by default, as Test::More does
-our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
 
 # The directory the process started in. Caller file names are recorded at
 # compile time relative to it, so they still resolve after a test changes
