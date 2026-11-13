@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 7;
+use Test::More tests => 9;
 
 use Errno qw(EACCES);
 use File::Spec;
@@ -26,6 +26,14 @@ test_out('ok 1 - clean');
 my $ok = ok_code_audit( @repo, name => 'clean', pattern => qr/never appears anywhere/, directory => 'lib' );
 test_test('a passing audit prints only ok');
 ok( $ok, 'and returns true' );
+
+test_out("ok 1 - code audit: ${\ qr/never appears anywhere/ }");
+ok_code_audit( @repo, pattern => qr/never appears anywhere/, directory => 'lib' );
+test_test('without a name, the test is named for the pattern');
+
+test_out('ok 1 - code audit: 2 rules');
+ok_code_audit( @repo, rules => [ { pattern => qr/never appears/ }, { pattern => qr/nor does this/ } ], directory => 'lib' );
+test_test('without a name, a rules audit is named for how many rules it has');
 
 test_out('not ok 1 - no File::Temp');
 test_fail(+1);
