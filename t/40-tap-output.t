@@ -13,6 +13,10 @@ use Test::CodeAudit;
 # The TAP that ok_code_audit prints. Calls stay on one line so the line
 # number in "Failed test ... at" is exact on every Perl.
 
+# Under TEST_VERBOSE, as with prove -v, ok_code_audit adds a note this exact
+# output does not expect
+delete $ENV{TEST_VERBOSE};
+
 my @repo  = ( root => 'fixtures/repo' );
 my $temp  = qr/File::Temp/;
 my $shown = qr/File::Temp/m;                                    # the pattern as matched, with /m added
