@@ -23,10 +23,18 @@ our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExpo
 # directory.
 my $START_DIR = Cwd::getcwd();
 
-my %ARGUMENTS   = map { $_ => 1 } qw(name pattern rules directory include_exts exclude_exts exclude_paths root);
-my %RULE_KEYS   = map { $_ => 1 } qw(name pattern);
-my @BUILD_FILES = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
-my %TEST_DIRS   = map { $_ => 1 } qw(t xt qa);
+my %ARGUMENTS = map { $_ => 1 } qw(name pattern rules directory include_exts exclude_exts exclude_paths root);
+my %RULE_KEYS = map { $_ => 1 } qw(name pattern);
+
+# What marks a repository root, in priority order, and the test directories
+# whose parent is the root when there is no marker. Public so tests and tools
+# can use the same lists, but not exported.
+sub ROOT_MARKERS {
+    my @vcs_markers = qw(.git);
+    my @build_files = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
+    return ( @vcs_markers, @build_files );
+}
+sub TEST_DIRS { return qw(t xt qa) }
 
 # Detected roots, by the calling file's directory
 my %ROOT_CACHE;
@@ -290,8 +298,9 @@ sub _root {
     return ( _real($root), undef );
 }
 
-# The repository root above a directory: the nearest .git, else the nearest
-# build file, else the parent of the outermost t/, xt/ or qa/ directory
+# The repository root above a directory: for each root marker in priority
+# order, the nearest directory that has it; else the parent of the outermost
+# test directory
 sub _detect_root {
     my ($dir) = @_;
     $dir = _real($dir);
@@ -299,28 +308,23 @@ sub _detect_root {
 
     my @ancestors = _ancestors($dir);
     my $root;
-    for my $candidate (@ancestors) {
-        if ( -e File::Spec->catfile( $candidate, '.git' ) ) {
-            $root = $candidate;
-            last;
-        }
-    }
-    if ( !defined $root ) {
-    CANDIDATE:
+MARKER:
+    for my $marker ( ROOT_MARKERS() ) {
         for my $candidate (@ancestors) {
-            for my $file (@BUILD_FILES) {
-                if ( -f File::Spec->catfile( $candidate, $file ) ) {
-                    $root = $candidate;
-                    last CANDIDATE;
-                }
+
+            # A file or a directory: .git is a file in worktrees
+            if ( -e File::Spec->catfile( $candidate, $marker ) ) {
+                $root = $candidate;
+                last MARKER;
             }
         }
     }
     if ( !defined $root ) {
+        my %test_dirs = map { $_ => 1 } TEST_DIRS();
         my ( $volume, $dirs ) = File::Spec->splitpath( $dir, 1 );
         my @parts = File::Spec->splitdir($dirs);
         for my $i ( 1 .. $#parts ) {
-            if ( $TEST_DIRS{ $parts[$i] } ) {
+            if ( $test_dirs{ $parts[$i] } ) {
                 $root = File::Spec->catpath( $volume, File::Spec->catdir( @parts[ 0 .. $i - 1 ] ), '' );
                 last;
             }
@@ -596,6 +600,22 @@ C<pattern> and C<rules>, a pattern that is not a C<qr//>, an empty or
 malformed C<rules> list, a missing C<directory>, or both C<include_exts> and
 C<exclude_exts>.
 
+=head2 ROOT_MARKERS
+
+  my @markers = Test::CodeAudit::ROOT_MARKERS();
+
+The files or directories that mark a repository root, in priority order:
+version control first (F<.git>), then build files (F<Makefile.PL>,
+F<Build.PL>, F<dist.ini>, F<cpanfile>, F<MANIFEST>); see L</ROOT>. Not
+exported.
+
+=head2 TEST_DIRS
+
+  my @dirs = Test::CodeAudit::TEST_DIRS();
+
+The test directories whose parent is the root when there is no root marker;
+see L</ROOT>. Not exported.
+
 =head1 ROOT
 
 Relative paths in C<directory> and C<exclude_paths> resolve against the
@@ -617,19 +637,17 @@ test suite.
 
 =item 3.
 
-The nearest directory above the calling file that contains F<.git> (a
-directory, or a file as in worktrees and submodules).
+A root marker. For each marker in the order L</ROOT_MARKERS> returns them,
+the nearest directory above the calling file that contains it; the first
+marker found wins. So the nearest F<.git> (a directory, or a file as in
+worktrees and submodules) wins over a nearer build file, and among build
+files, as in an unpacked CPAN distribution, F<Makefile.PL> wins over a
+nearer F<dist.ini>.
 
 =item 4.
 
-The nearest directory above the calling file that contains F<Makefile.PL>,
-F<Build.PL>, F<dist.ini>, F<cpanfile> or F<MANIFEST>, as in an unpacked CPAN
-distribution.
-
-=item 5.
-
-The parent of the outermost F<t/>, F<xt/> or F<qa/> directory on the calling
-file's path.
+The parent of the outermost test directory on the calling file's path:
+F<t/>, F<xt/> or F<qa/>, as L</TEST_DIRS> returns.
 
 =back
 
