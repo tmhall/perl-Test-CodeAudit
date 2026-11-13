@@ -1,11 +1,13 @@
 use strict;
 use warnings;
 
+use Test::Tester tests => 24;
+
 use Cwd ();
 use File::Basename qw(dirname);
 use File::Spec;
-use Test::Tester;
-use Test::More tests => 24;
+use Test::More;
+
 use Test::CodeAudit;
 
 # The expected messages are long literals, clearer without /x

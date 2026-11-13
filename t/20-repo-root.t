@@ -1,11 +1,12 @@
 use strict;
 use warnings;
 
+use Test::More;
+
 use Cwd ();
 use File::Path qw(mkpath);
 use File::Spec;
 use File::Temp qw(tempdir);
-use Test::More;
 use Test::Script;
 
 # The expected messages are long literals, clearer without /x

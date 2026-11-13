@@ -1,11 +1,13 @@
 use strict;
 use warnings;
 
+use Test::More tests => 7;
+
 use Cwd ();
 use File::Basename qw(dirname);
 use File::Spec;
-use Test::Builder::Tester tests => 7;
-use Test::More;
+use Test::Builder::Tester;
+
 use Test::CodeAudit;
 
 # The TAP that ok_code_audit prints. Calls stay on one line so the line

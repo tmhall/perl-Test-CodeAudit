@@ -2,6 +2,7 @@ use strict;
 use warnings;
 
 use Test::More tests => 5;
+
 use Test::CodeAudit;
 
 # The distribution audits its own code

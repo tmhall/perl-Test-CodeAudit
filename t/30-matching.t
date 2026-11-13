@@ -1,9 +1,11 @@
 use strict;
 use warnings;
 
+use Test::Tester tests => 23;
+
 use File::Spec;
-use Test::Tester;
-use Test::More tests => 23;
+use Test::More;
+
 use Test::CodeAudit;
 
 # The patterns under test are written as a test file would write them

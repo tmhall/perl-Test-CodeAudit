@@ -3,6 +3,7 @@ package Test::CodeAudit;
 use 5.010;
 use strict;
 use warnings;
+use re qw(is_regexp regexp_pattern);
 
 our $VERSION = '0.01';
 
@@ -13,7 +14,6 @@ use File::Find ();
 use File::Spec ();
 use Scalar::Util qw(blessed);
 use Test::Builder;
-use re qw(is_regexp regexp_pattern);
 
 # A test module exports its assertion by default, as Test::More does
 our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)

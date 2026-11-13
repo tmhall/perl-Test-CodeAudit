@@ -1,8 +1,10 @@
 use strict;
 use warnings;
 
-use Test::Tester;
-use Test::More tests => 56;
+use Test::Tester tests => 56;
+
+use Test::More;
+
 use Test::CodeAudit;
 
 # The error messages are long literals, clearer without /x
