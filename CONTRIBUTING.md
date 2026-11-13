@@ -26,6 +26,16 @@ Issue #2 Add the issue-reference check
 
 Start the description with `Closes #<number>` so the issue closes on merge; the pull request template does this for you. The `issue-reference` check fails a pull request whose branch or commits break the rules above, and warns when `Closes #<number>` is missing.
 
+## Tests
+
+Tests show how the module behaves, so they use only its public interface: they call `ok_code_audit` and check what it reports, never private subs or internal data. `xt/self-audit.t` fails a test file that calls a `Test::CodeAudit::_` sub.
+
+- Test::Tester's `run_tests` captures a call's result (ok, name and diagnostics) for assertions.
+- Test::Script runs a test script written into a temporary directory, for behavior that depends on where the calling file is, such as finding the root.
+- Test::Builder::Tester checks the exact TAP a user sees.
+
+Every test file declares its plan with `tests => N`; `xt/self-audit.t` fails one that uses `done_testing`.
+
 ## Formatting
 
 Perl code is formatted with perltidy using the repository's `.perltidyrc`. Perl files are `*.pm`, `*.pl`, `*.t` and `*.PL`; fixtures under `t/fixtures/` are left alone. perltidy's output changes between releases, so install the version CI uses, which `tools/tidy-check --version` prints:

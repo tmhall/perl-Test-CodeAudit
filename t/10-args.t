@@ -1,22 +1,25 @@
 use strict;
 use warnings;
 
-use File::Spec;
-use Test::More tests => 54;
+use Test::Tester;
+use Test::More tests => 56;
 use Test::CodeAudit;
 
-# The tests call the module's private subs, and match long literal messages
-## no critic (Subroutines::ProtectPrivateSubs RegularExpressions::RequireExtendedFormatting)
+# The error messages are long literals, clearer without /x
+## no critic (RegularExpressions::RequireExtendedFormatting)
 
-# Argument mistakes are fatal. _audit is the part of ok_code_audit that
-# validates and searches, without recording a test result.
-my $here = File::Spec->rel2abs(__FILE__);
+# A mistake in the arguments is a bug in the test file, so ok_code_audit dies
+# instead of recording a result. run_tests catches the result a call records,
+# in case it does not die.
 my @base = ( directory => 'fixtures/repo/lib', root => '.' );
 
 sub dies_like {
     my ( $args, $expected, $name ) = @_;
     local $@ = '';
-    my $lived = eval { Test::CodeAudit::_audit( $here, @$args ); 1 };
+    my $lived = eval {
+        run_tests( sub { ok_code_audit(@$args) } );
+        1;
+    };
     ok( !$lived, "$name: dies" );
     like( $@, $expected, "$name: says why" );
     return;
@@ -55,10 +58,11 @@ dies_like(
     'rule name not a string'
 );
 
-dies_like( [ pattern => qr/x/ ],                  qr/directory is required/,                      'missing directory' );
-dies_like( [ pattern => qr/x/, directory => {} ], qr/directory must be paths/,                    'directory hash' );
-dies_like( [ pattern => qr/x/, directory => [] ], qr/directory must not be an empty list/,        'empty directory list' );
-dies_like( [ pattern => qr/x/, directory => '' ], qr/directory must not contain an empty path/,   'empty directory' );
+dies_like( [ pattern => qr/x/ ],                    qr/directory is required/,                    'missing directory' );
+dies_like( [ pattern => qr/x/, directory => {} ],   qr/directory must be paths/,                  'directory hash' );
+dies_like( [ pattern => qr/x/, directory => [] ],   qr/directory must not be an empty list/,      'empty directory list' );
+dies_like( [ pattern => qr/x/, directory => '' ],   qr/directory must not contain an empty path/, 'empty directory' );
+dies_like( [ pattern => qr/x/, directory => [''] ], qr/directory must not contain an empty path/, 'empty directory in a list' );
 dies_like( [ @base, pattern => qr/x/, exclude_paths => [ {} ] ], qr/exclude_paths must be paths/, 'exclude_paths hash' );
 
 dies_like(
@@ -94,9 +98,14 @@ dies_like( [ pattern => qr/x/, directory => 'lib', root => [ '.', '..' ] ], qr/r
     );
 }
 
+# A valid call records one result and does not die
 {
     local $@ = '';
-    my $result = eval { Test::CodeAudit::_audit( $here, @base, pattern => qr/x/ ) };
-    is( $@,          '',     'a valid call lives' );
-    is( ref $result, 'HASH', 'and returns a result' );
+    my @results;
+    my $lived = eval {
+        ( undef, @results ) = run_tests( sub { ok_code_audit( @base, pattern => qr/never appears anywhere/ ) } );
+        1;
+    };
+    ok( $lived, 'a valid call lives' );
+    is( scalar @results, 1, 'and records one result' );
 }

@@ -260,7 +260,7 @@ sub _extensions {
 # Returns ($root, undef) or (undef, $why)
 sub _root {
     my ( $args, $caller_file ) = @_;
-    my $caller_dir = defined $caller_file ? _dir_of($caller_file) : undef;
+    my $caller_dir = defined $caller_file ? _real( _dir_of($caller_file) ) : undef;
     my $root;
 
     if ( exists $args->{root} ) {

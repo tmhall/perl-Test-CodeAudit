@@ -1,20 +1,19 @@
 use strict;
 use warnings;
 
+use Cwd ();
+use File::Basename qw(dirname);
 use File::Spec;
 use Test::Builder::Tester tests => 7;
 use Test::More;
 use Test::CodeAudit;
-
-# The tests call the module's private subs
-## no critic (Subroutines::ProtectPrivateSubs)
 
 # The TAP that ok_code_audit prints. Calls stay on one line so the line
 # number in "Failed test ... at" is exact on every Perl.
 
 my @repo  = ( root => 'fixtures/repo' );
 my $temp  = qr/File::Temp/;
-my $shown = Test::CodeAudit::_with_m($temp);
+my $shown = qr/File::Temp/m;                                    # the pattern as matched, with /m added
 my $p     = sub { File::Spec->catfile( split m{/}, shift ) };
 
 test_out('ok 1 - clean');
@@ -48,12 +47,9 @@ test_test('rules name what each file broke');
 test_out('not ok 1 - problems');
 test_fail(+1);
 ok_code_audit( @repo, name => 'problems', pattern => $temp, directory => [ 'nope', 'docs' ], include_exts => ['pm'] );
-my $nope = File::Spec->catdir(
-    Test::CodeAudit::_real(
-        File::Spec->rel2abs( $p->('fixtures/repo'), ( File::Spec->splitpath( File::Spec->rel2abs(__FILE__) ) )[1] )
-    ),
-    'nope'
-);
+my $nope
+    = File::Spec->catdir( Cwd::abs_path( File::Spec->catdir( dirname( File::Spec->rel2abs(__FILE__) ), 'fixtures', 'repo' ) ),
+    'nope' );
 test_diag( "  directory 'nope' does not exist ($nope)", '  no files to audit under nope, docs' );
 test_test('problems are listed');
 
@@ -68,5 +64,5 @@ sub audit_helper {
 test_out('not ok 1 - through a helper');
 test_fail(+1);
 audit_helper( name => 'through a helper', pattern => qr/\$DB::single/ );
-test_diag( "  1 of 3 files under lib match ${\ Test::CodeAudit::_with_m(qr/\$DB::single/) }:", '    ' . $p->('lib/Dirty.pm') );
+test_diag( "  1 of 3 files under lib match ${\ qr/\$DB::single/m }:", '    ' . $p->('lib/Dirty.pm') );
 test_test('a helper raising $Test::Builder::Level reports its caller');

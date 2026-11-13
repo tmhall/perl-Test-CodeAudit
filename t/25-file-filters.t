@@ -1,100 +1,108 @@
 use strict;
 use warnings;
 
+use Cwd ();
+use File::Basename qw(dirname);
 use File::Spec;
-use Test::More tests => 21;
+use Test::Tester;
+use Test::More tests => 24;
 use Test::CodeAudit;
 
-# The tests call the module's private subs, and match long literal messages
-## no critic (Subroutines::ProtectPrivateSubs RegularExpressions::RequireExtendedFormatting)
+# The expected messages are long literals, clearer without /x
+## no critic (RegularExpressions::RequireExtendedFormatting)
 
+# Which files an audit searches: directories, extensions and exclusions.
+#
 # Fixture tree, t/fixtures/repo:
 #   bin/README  bin/tool.pl  docs/guide.md
 #   lib/Clean.pm  lib/Dirty.pm  lib/Legacy/Old.pm  lib/Notes.txt
-my $here = File::Spec->rel2abs(__FILE__);
+#
+# Every file but docs/guide.md and lib/Clean.pm mentions File::Temp, so the
+# files a failing audit lists are the files it searched, less those two.
 
+my $fixture = Cwd::abs_path( File::Spec->catdir( dirname( File::Spec->rel2abs(__FILE__) ), 'fixtures', 'repo' ) );
+my $temp    = qr/File::Temp/;
+
+# One ok_code_audit call over the fixture tree; returns its result as the
+# user sees it: ok, name and diag
 sub audit {
     my @args = @_;
-    return Test::CodeAudit::_audit( $here, root => 'fixtures/repo', @args );
+    my ( undef, $result ) = run_tests( sub { ok_code_audit( root => 'fixtures/repo', pattern => $temp, @args ) } );
+    return $result;
 }
 
+# The files a failing audit lists, from its diagnostics
+sub listed {
+    my @args   = @_;
+    my $result = audit(@args);
+    return [ map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag} ];
+}
+
+# Paths in the output use the platform's separator
 sub p {
     my ($path) = @_;
     return File::Spec->catfile( split m{/}, $path );
 }
 
-sub matched {
-    my @args   = @_;
-    my $result = audit(@args);
-    return [ map { $_->{display} } @{ $result->{matches} } ];
-}
-
-my $temp = qr/File::Temp/;
-
 is_deeply(
-    matched( pattern => $temp, directory => 'lib' ),
+    listed( directory => 'lib' ),
     [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm'), p('lib/Notes.txt') ],
     'every file by default'
 );
 
+is_deeply( listed( directory => 'lib', include_exts => ['pm'] ), [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ], 'include_exts' );
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', include_exts => ['pm'] ),
-    [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ],
-    'include_exts'
-);
-is_deeply(
-    matched( pattern => $temp, directory => 'lib', include_exts => ['.pm'] ),
+    listed( directory => 'lib', include_exts => ['.pm'] ),
     [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ],
     'include_exts with a leading dot'
 );
+is_deeply( listed( directory => 'lib', exclude_exts => ['txt'] ), [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ], 'exclude_exts' );
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', exclude_exts => ['txt'] ),
-    [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ],
-    'exclude_exts'
-);
-is_deeply(
-    matched( pattern => $temp, directory => 'bin', include_exts => ['pl'] ),
+    listed( directory => 'bin', include_exts => ['pl'] ),
     [ p('bin/tool.pl') ],
     'include_exts skips files without an extension'
 );
 is_deeply(
-    matched( pattern => $temp, directory => 'bin', exclude_exts => ['pl'] ),
+    listed( directory => 'bin', exclude_exts => ['pl'] ),
     [ p('bin/README') ],
     'exclude_exts keeps files without an extension'
 );
 
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', exclude_paths => ['lib/Legacy'] ),
+    listed( directory => 'lib', exclude_paths => ['lib/Legacy'] ),
     [ p('lib/Dirty.pm'), p('lib/Notes.txt') ],
     'exclude_paths: a directory'
 );
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', exclude_paths => ['lib/Dirty.pm'] ),
+    listed( directory => 'lib', exclude_paths => ['lib/Dirty.pm'] ),
     [ p('lib/Legacy/Old.pm'), p('lib/Notes.txt') ],
     'exclude_paths: a file'
 );
-
-my $legacy = File::Spec->rel2abs( p('fixtures/repo/lib/Legacy'), ( File::Spec->splitpath($here) )[1] );
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', exclude_paths => [$legacy] ),
+    listed( directory => 'lib', exclude_paths => [ File::Spec->catdir( $fixture, 'lib', 'Legacy' ) ] ),
     [ p('lib/Dirty.pm'), p('lib/Notes.txt') ],
     'exclude_paths: an absolute directory'
 );
 is_deeply(
-    matched( pattern => $temp, directory => 'lib', exclude_paths => ['lib/Missing'] ),
+    listed( directory => 'lib', exclude_paths => ['lib/Missing'] ),
     [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm'), p('lib/Notes.txt') ],
     'exclude_paths: a path that does not exist excludes nothing'
 );
 
 is_deeply(
-    matched( pattern => $temp, directory => [ 'lib', 'bin' ], include_exts => [qw(pm pl)] ),
+    listed( directory => [ 'lib', 'bin' ], include_exts => [qw(pm pl)] ),
     [ p('bin/tool.pl'), p('lib/Dirty.pm'), p('lib/Legacy/Old.pm') ],
     'several directories, sorted together'
 );
 is_deeply(
-    matched( pattern => $temp, directory => [ 'lib', 'lib/Legacy' ] ),
+    listed( directory => [ 'lib', 'lib/Legacy' ] ),
     [ p('lib/Dirty.pm'), p('lib/Legacy/Old.pm'), p('lib/Notes.txt') ],
     'overlapping directories list a file once'
+);
+is_deeply(
+    listed( directory => File::Spec->catdir( $fixture, 'bin' ) ),
+    [ p('bin/README'), p('bin/tool.pl') ],
+    'an absolute directory is listed relative to the root'
 );
 
 {
@@ -104,8 +112,7 @@ is_deeply(
     sub new { my ( $class, $path ) = @_; return bless \$path, $class }
 }
 is_deeply(
-    matched(
-        pattern       => $temp,
+    listed(
         directory     => Local::PathObject->new('lib'),
         include_exts  => ['pm'],
         exclude_paths => [ Local::PathObject->new('lib/Legacy') ]
@@ -114,20 +121,26 @@ is_deeply(
     'path objects that stringify'
 );
 
-my $result = audit( pattern => $temp, directory => 'lib' );
-is( $result->{files_scanned}, 4, 'files_scanned counts every file searched' );
+my $result = audit( directory => 'lib' );
+like( $result->{diag}, qr/\A  3 of 4 files under lib match /, 'the count covers every file searched' );
 
-$result = audit( pattern => $temp, directory => 'docs', include_exts => ['pm'] );
+# Nothing to search fails rather than passing vacuously
+$result = audit( directory => 'docs', include_exts => ['pm'] );
 ok( !$result->{ok}, 'no files left after filtering fails' );
-is_deeply( $result->{problems}, ['no files to audit under docs'], 'and says so' );
+is( $result->{diag}, "  no files to audit under docs\n", 'and says so' );
 
-$result = audit( pattern => $temp, directory => 'lib', exclude_paths => ['lib'] );
+$result = audit( directory => 'lib', exclude_paths => ['lib'] );
 ok( !$result->{ok}, 'excluding the whole directory fails' );
+is( $result->{diag}, "  no files to audit under lib\n", 'and says so' );
 
-$result = audit( pattern => $temp, directory => [ 'lib', 'nope' ] );
+$result = audit( directory => [ 'lib', 'nope' ] );
 ok( !$result->{ok}, 'a missing directory fails' );
-like( $result->{problems}[0], qr/directory 'nope' does not exist/, 'and names it' );
-is( scalar @{ $result->{matches} }, 3, 'the other directories are still searched' );
+my @diag = split /\n/, $result->{diag};
+is( $diag[0], "  directory 'nope' does not exist (" . File::Spec->catdir( $fixture, 'nope' ) . ')', 'and names it' );
+like( $diag[1], qr/\A  3 of 4 files under lib, nope match /, 'the other directories are still searched' );
 
-$result = audit( pattern => $temp, directory => 'lib/Dirty.pm' );
-like( $result->{problems}[0], qr/directory 'lib\/Dirty\.pm' is not a directory/, 'a file given as directory fails' );
+$result = audit( directory => 'lib/Dirty.pm' );
+ok( !$result->{ok}, 'a file given as a directory fails' );
+is( $result->{diag},
+    "  directory 'lib/Dirty.pm' is not a directory (" . File::Spec->catfile( $fixture, 'lib', 'Dirty.pm' ) . ")\n",
+    'and says so' );
