@@ -5,10 +5,12 @@ use Test::Tester tests => 3;
 
 use Carp qw(confess);
 use Cwd ();
-use File::Basename qw(dirname);
 use File::Spec;
+use FindBin ();
 use Test::More;
 
+use lib "$FindBin::Bin/lib";
+use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # Which files an audit searches: directories, extensions and exclusions.
@@ -21,7 +23,7 @@ use Test::CodeAudit;
 # files a failing audit lists are the files it searched, less those two. An
 # audit that searches none of those files passes.
 
-my $fixture_repo = Cwd::abs_path( File::Spec->catdir( dirname( File::Spec->rel2abs(__FILE__) ), 'fixtures', 'repo' ) );
+my $fixture_repo = Cwd::abs_path( File::Spec->catdir( $FindBin::Bin, 'fixtures', 'repo' ) );
 my $file_temp    = qr/File::Temp/;
 
 # Calls ok_code_audit over the fixture tree with args, looking for
@@ -155,13 +157,6 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
 
     ok_code_audit_file_filters(%$_) for @cases;
 };
-
-# A relative path written with /, in the platform's form, as the
-# diagnostics show it
-sub native_path {
-    my ($relative) = @_;
-    return File::Spec->catfile( split m{/}, $relative );
-}
 
 # A path object, such as Path::Tiny makes, that stringifies to its path
 {

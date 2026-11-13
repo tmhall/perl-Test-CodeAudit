@@ -4,9 +4,11 @@ use warnings;
 use Test::Tester tests => 5;
 
 use Carp qw(confess);
-use File::Spec;
+use FindBin ();
 use Test::More;
 
+use lib "$FindBin::Bin/lib";
+use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # The patterns under test are written as a test file would write them
@@ -173,10 +175,3 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
 
     ok_code_audit_matching(%$_) for @cases;
 };
-
-# A relative path written with /, in the platform's form, as the
-# diagnostics show it
-sub native_path {
-    my ($relative) = @_;
-    return File::Spec->catfile( split m{/}, $relative );
-}

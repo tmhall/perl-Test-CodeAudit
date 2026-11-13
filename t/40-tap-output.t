@@ -7,8 +7,11 @@ use Carp qw(confess);
 use Errno qw(EACCES);
 use File::Spec;
 use File::Temp qw(tempdir);
+use FindBin ();
 use Test::Builder::Tester;
 
+use lib "$FindBin::Bin/lib";
+use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # The exact TAP that ok_code_audit prints, and what it returns.
@@ -148,11 +151,4 @@ sub ok_code_audit_with_raised_level {
     my @args = @_;
     local $Test::Builder::Level = $Test::Builder::Level + 1;
     return ok_code_audit(@args);
-}
-
-# A relative path written with /, in the platform's form, as the
-# diagnostics show it
-sub native_path {
-    my ($relative) = @_;
-    return File::Spec->catfile( split m{/}, $relative );
 }
