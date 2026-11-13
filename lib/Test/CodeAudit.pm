@@ -90,10 +90,6 @@ sub _audit {
     my @files   = _files( \@search, \%exclude, $ext_mode, $exts );
     my @matches = _scan( \@files, $rules, $root, \@problems );
 
-    if ( @search && !@files ) {
-        push @problems, 'no files to audit under ' . join( ', ', @dirs );
-    }
-
     return {
         ok            => ( @problems || @matches ) ? 0 : 1,
         name          => $name,
@@ -675,10 +671,14 @@ With C<rules>, each file is followed by the names of the rules it broke:
     #     t/lib/Helper.pm: File::Temp
 
 Line numbers are deliberately not reported: open the file and search for the
-pattern. A directory with no files left after filtering, an unreadable file,
-or a root that cannot be found also fails the test, with a diagnostic saying
-which. Under C<TEST_VERBOSE> a passing or failing call also
-notes the root it used and how many files it scanned.
+pattern. An unreadable file, or a root that cannot be found, also fails the
+test, with a diagnostic saying which.
+
+An audit with no files to scan, because the directories are empty or the
+filters leave nothing, passes: the rule still holds, and will catch a file
+that is added later. Under C<TEST_VERBOSE> a passing or failing call notes
+the root it used and how many files it scanned, so an empty audit shows as
+C<0 files scanned>.
 
 =head1 SEE ALSO
 

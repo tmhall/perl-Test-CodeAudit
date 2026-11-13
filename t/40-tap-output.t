@@ -44,10 +44,11 @@ test_diag(
 );
 test_test('rules name what each file broke');
 
+my $missing_root = File::Spec->catdir( File::Spec->rootdir, 'no', 'such', 'root' );
 test_out('not ok 1 - problem');
 test_fail(+1);
-ok_code_audit( @repo, name => 'problem', pattern => $temp, directory => 'docs', include_exts => ['pm'] );
-test_diag('  no files to audit under docs');
+ok_code_audit( root => $missing_root, name => 'problem', pattern => $temp, directory => 'lib' );
+test_diag("  root '$missing_root' is not a directory");
 test_test('a problem is reported as a diagnostic');
 
 # A helper that raises $Test::Builder::Level reports its own caller's line,

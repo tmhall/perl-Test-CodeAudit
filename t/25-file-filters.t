@@ -18,15 +18,17 @@ use Test::CodeAudit;
 #   lib/Clean.pm  lib/Dirty.pm  lib/Legacy/Old.pm  lib/Notes.txt
 #
 # Every file but docs/guide.md and lib/Clean.pm mentions File::Temp, so the
-# files a failing audit lists are the files it searched, less those two.
+# files a failing audit lists are the files it searched, less those two. An
+# audit that searches none of those files passes.
 
 my $fixture_repo = Cwd::abs_path( File::Spec->catdir( dirname( File::Spec->rel2abs(__FILE__) ), 'fixtures', 'repo' ) );
 my $file_temp    = qr/File::Temp/;
 
 # Calls ok_code_audit over the fixture tree with args, looking for
-# File::Temp, and checks that it fails. With expected_diag, checks its
+# File::Temp. With expected_diag, checks that it fails with those
 # diagnostics exactly; with expected_files, checks the files they list,
-# written with / and compared in the platform's form.
+# written with / and compared in the platform's form, and that it fails, or
+# passes if there are none.
 sub ok_code_audit_file_filters {
     my %args = @_;
 
@@ -39,7 +41,10 @@ sub ok_code_audit_file_filters {
 
     my ( undef, $result ) = run_tests( sub { ok_code_audit( root => 'fixtures/repo', pattern => $file_temp, @$args ) } );
 
-    ok( !$result->{ok}, "$test_name: fails" );
+    my $expected_outcome = ( defined $expected_diag || @$expected_files ) ? 'fails'  : 'passes';
+    my $outcome          = $result->{ok}                                  ? 'passes' : 'fails';
+    is( $outcome, $expected_outcome, "$test_name: $expected_outcome" );
+
     if ( defined $expected_diag ) {
         is( $result->{diag}, $expected_diag, "$test_name: says why" );
     } else {
@@ -111,9 +116,9 @@ subtest 'ok_code_audit(include_exts => ?, exclude_exts => ?, ...)' => sub {
             args           => [ directory => 'bin', exclude_exts => ['pl'] ],
             expected_files => ['bin/README'],
         },
-        {   test_name     => 'no files left after filtering, rather than passing vacuously',
-            args          => [ directory => 'docs', include_exts => ['pm'] ],
-            expected_diag => "  no files to audit under docs\n",
+        {   test_name      => 'no files left after filtering',
+            args           => [ directory => 'docs', include_exts => ['pm'] ],
+            expected_files => [],
         },
     );
 
@@ -140,9 +145,9 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
             args           => [ directory => 'lib', exclude_paths => ['lib/Missing'] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
-        {   test_name     => 'the whole directory, rather than passing vacuously',
-            args          => [ directory => 'lib', exclude_paths => ['lib'] ],
-            expected_diag => "  no files to audit under lib\n",
+        {   test_name      => 'the whole directory',
+            args           => [ directory => 'lib', exclude_paths => ['lib'] ],
+            expected_files => [],
         },
     );
 
