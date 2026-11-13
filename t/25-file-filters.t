@@ -82,19 +82,6 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
             ],
             expected_files => ['lib/Dirty.pm'],
         },
-        {   test_name     => 'a missing directory is named, and the others are still searched',
-            args          => [ directory => [ 'lib', 'nope' ] ],
-            expected_diag => join( "\n",
-                "  directory 'nope' does not exist (${\ File::Spec->catdir( $fixture_repo, 'nope' ) })",
-                "  3 of 4 files under lib, nope match ${\ qr/File::Temp/m }:",
-                ( map { '    ' . native_path($_) } qw(lib/Dirty.pm lib/Legacy/Old.pm lib/Notes.txt) ),
-                '' ),
-        },
-        {   test_name     => 'a file given as a directory',
-            args          => [ directory => 'lib/Dirty.pm' ],
-            expected_diag => "  directory 'lib/Dirty.pm' is not a directory ("
-                . File::Spec->catfile( $fixture_repo, 'lib', 'Dirty.pm' ) . ")\n",
-        },
     );
 
     plan tests => 2 * @cases;

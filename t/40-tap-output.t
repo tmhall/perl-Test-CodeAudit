@@ -3,8 +3,6 @@ use warnings;
 
 use Test::More tests => 7;
 
-use Cwd ();
-use File::Basename qw(dirname);
 use File::Spec;
 use Test::Builder::Tester;
 
@@ -46,14 +44,11 @@ test_diag(
 );
 test_test('rules name what each file broke');
 
-test_out('not ok 1 - problems');
+test_out('not ok 1 - problem');
 test_fail(+1);
-ok_code_audit( @repo, name => 'problems', pattern => $temp, directory => [ 'nope', 'docs' ], include_exts => ['pm'] );
-my $nope
-    = File::Spec->catdir( Cwd::abs_path( File::Spec->catdir( dirname( File::Spec->rel2abs(__FILE__) ), 'fixtures', 'repo' ) ),
-    'nope' );
-test_diag( "  directory 'nope' does not exist ($nope)", '  no files to audit under nope, docs' );
-test_test('problems are listed');
+ok_code_audit( @repo, name => 'problem', pattern => $temp, directory => 'docs', include_exts => ['pm'] );
+test_diag('  no files to audit under docs');
+test_test('a problem is reported as a diagnostic');
 
 # A helper that raises $Test::Builder::Level reports its own caller's line,
 # and relative roots resolve from that caller's file

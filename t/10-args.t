@@ -132,7 +132,7 @@ subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
 
 subtest 'ok_code_audit(directory => ?, exclude_paths => ?, ...)' => sub {
     my @cases = (
-        {   test_name          => 'missing directory',
+        {   test_name          => 'no directory argument',
             args               => [ pattern => qr/x/ ],
             expected_exception => qr/directory is required/,
         },
@@ -151,6 +151,14 @@ subtest 'ok_code_audit(directory => ?, exclude_paths => ?, ...)' => sub {
         {   test_name          => 'empty directory in a list',
             args               => [ pattern => qr/x/, directory => [''] ],
             expected_exception => qr/directory must not contain an empty path/,
+        },
+        {   test_name          => 'a directory that does not exist, even among others that do',
+            args               => [ pattern => qr/x/, root => '.', directory => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
+            expected_exception => qr/directory 'fixtures\/repo\/nope' does not exist/,
+        },
+        {   test_name          => 'a file given as a directory',
+            args               => [ pattern => qr/x/, root => '.', directory => 'fixtures/repo/lib/Dirty.pm' ],
+            expected_exception => qr/directory 'fixtures\/repo\/lib\/Dirty\.pm' is not a directory/,
         },
         {   test_name          => 'exclude_paths hash',
             args               => [ @base, pattern => qr/x/, exclude_paths => [ {} ] ],

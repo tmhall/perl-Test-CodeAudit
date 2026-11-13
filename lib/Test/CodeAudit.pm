@@ -85,7 +85,7 @@ sub _audit {
         push @problems, $root_problem;
     }
 
-    my @search  = _search_dirs( \@dirs, $root, \@problems );
+    my @search  = _search_dirs( \@dirs, $root );
     my %exclude = map { ( _real($_) => 1 ) } grep {defined} map { _absolute( $_, $root ) } @excludes;
     my @files   = _files( \@search, \%exclude, $ext_mode, $exts );
     my @matches = _scan( \@files, $rules, $root, \@problems );
@@ -117,21 +117,17 @@ sub _name {
     return $single ? "code audit: $rules->[0]{original}" : 'code audit: ' . @$rules . ' rules';
 }
 
-# The directories to search, as real paths; a directory that is missing or
-# not a directory adds a problem instead
+# The directories to search, as real paths. A directory that does not exist,
+# or is not a directory, is a bug in the test file, so it is fatal.
 sub _search_dirs {
-    my ( $dirs, $root, $problems ) = @_;
+    my ( $dirs, $root ) = @_;
     my @search;
     for my $dir (@$dirs) {
         my $abs = _absolute( $dir, $root );
         next unless defined $abs;
-        if ( !-e $abs ) {
-            push @$problems, "directory '$dir' does not exist ($abs)";
-        } elsif ( !-d $abs ) {
-            push @$problems, "directory '$dir' is not a directory ($abs)";
-        } else {
-            push @search, _real($abs);
-        }
+        confess "ok_code_audit: directory '$dir' does not exist ($abs)"     if !-e $abs;
+        confess "ok_code_audit: directory '$dir' is not a directory ($abs)" if !-d $abs;
+        push @search, _real($abs);
     }
     return @search;
 }
@@ -597,8 +593,10 @@ F<t/code-audit.t> means the directory above F<t/>).
 Argument mistakes are fatal (C<confess>) rather than failing tests, because
 they are bugs in the test file: an unknown argument, both or neither of
 C<pattern> and C<rules>, a pattern that is not a C<qr//>, an empty or
-malformed C<rules> list, a missing C<directory>, or both C<include_exts> and
-C<exclude_exts>.
+malformed C<rules> list, a missing C<directory> argument, a path in
+C<directory> that does not exist or is not a directory, or both
+C<include_exts> and C<exclude_exts>. A bad path in C<directory> stops the
+call before anything is searched.
 
 =head2 ROOT_MARKERS
 
@@ -677,9 +675,9 @@ With C<rules>, each file is followed by the names of the rules it broke:
     #     t/lib/Helper.pm: File::Temp
 
 Line numbers are deliberately not reported: open the file and search for the
-pattern. A missing directory, a directory with no files left after filtering,
-an unreadable file, or a root that cannot be found also fails the test, with a
-diagnostic saying which. Under C<TEST_VERBOSE> a passing or failing call also
+pattern. A directory with no files left after filtering, an unreadable file,
+or a root that cannot be found also fails the test, with a diagnostic saying
+which. Under C<TEST_VERBOSE> a passing or failing call also
 notes the root it used and how many files it scanned.
 
 =head1 SEE ALSO
