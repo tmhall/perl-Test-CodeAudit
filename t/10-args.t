@@ -208,18 +208,9 @@ subtest 'ok_code_audit(name => ?, ...)' => sub {
 
 subtest 'ok_code_audit(root => ?, ...)' => sub {
     my @cases = (
-        {   test_name          => 'root list',
-            args               => [ pattern => qr/x/, directory => 'lib', root => [ '.', '..' ] ],
-            expected_exception => qr/root must be a single path/,
-        },
         {   test_name          => 'a root that does not exist',
             args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
             expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
-        },
-        {   test_name               => 'relative TEST_CODEAUDIT_ROOT',
-            args                    => [ pattern => qr/x/, directory => 'lib' ],
-            ENV_TEST_CODEAUDIT_ROOT => 'relative/root',
-            expected_exception      => qr/TEST_CODEAUDIT_ROOT must be an absolute path/,
         },
         {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
             args                    => [ pattern => qr/x/, directory => 'lib' ],

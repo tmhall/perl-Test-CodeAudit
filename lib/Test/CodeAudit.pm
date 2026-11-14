@@ -22,7 +22,7 @@ use Test::Builder;
 # The directory the process started in. Caller file names are recorded at
 # compile time relative to it, so they still resolve after a test changes
 # directory.
-my $START_DIR = Path::Tiny->cwd;
+my $CWD_AT_START = Path::Tiny->cwd;
 
 # What marks a repository root, in priority order, and the test directories
 # whose parent is the root when there is no marker. Public so tests and tools
@@ -84,93 +84,64 @@ sub ok_code_audit {
     return $ok;
 }
 
-# The root that relative paths resolve against, as a real path: from the root
-# argument, else from TEST_CODEAUDIT_ROOT, else found above the calling file
+# The root that relative paths resolve against, as a real path: the root
+# argument, else TEST_CODEAUDIT_ROOT, else the repository root found above the
+# calling file. A relative root resolves against the calling file's
+# directory.
 sub _process_root {
     my ($given_root) = @_;
 
-    my $root
-        = defined $given_root                       ? _root_from_argument($given_root)
-        : length( $ENV{TEST_CODEAUDIT_ROOT} // '' ) ? _root_from_environment()
-        :                                             _root_above_calling_file();
+    # An empty root counts as none, so TEST_CODEAUDIT_ROOT= unsets it
+    my $given = $given_root // $ENV{TEST_CODEAUDIT_ROOT} // '';
+    my $root  = length $given ? path($given) : undef;
+
+    if ( !$root || !$root->is_absolute ) {
+        # File that called ok_code_audit, per $Test::Builder::Level: wrapper
+        # raises level, gets its caller. Capped at outermost caller.
+        my $caller_file = do {
+            my $level = $Test::Builder::Level || 1;
+            while ( $level > 1 && !caller $level ) {
+                $level--;
+            }
+            path( ( caller $level )[1] )->absolute($CWD_AT_START);
+        };
+
+        # Not a file in a string eval
+        if ( !$caller_file->is_file ) {
+            confess $root
+                ? "cannot resolve root '$root': the calling file is unknown, so give an absolute root"
+                : 'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
+        }
+
+        my $caller_dir = $caller_file->parent->realpath;
+
+        if ($root) {
+            # A relative root, so resolve it against the calling file's directory
+            $root = $caller_dir->child($root);
+        } else {
+            # Find the repository root in or above the calling file's directory
+            my @caller_dir_to_rootdir = ($caller_dir);
+            while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
+                push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
+            }
+
+            # Candidates, best first: dirs with each marker, in marker order,
+            # nearest first; then parent of outermost test dir
+            my @candidates;
+            for my $marker ( ROOT_MARKERS() ) {
+                push @candidates, grep { $_->child($marker)->exists } @caller_dir_to_rootdir;
+            }
+            my %test_dirs = map { $_ => 1 } TEST_DIRS();
+            my ($outermost_test_dir) = grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
+            push @candidates, $outermost_test_dir->parent if defined $outermost_test_dir;
+
+            $root = $candidates[0]
+                // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
+        }
+    }
 
     confess "root '$root' is not a directory" unless $root->is_dir;
     return $root->realpath;
-}
-
-# The root argument: one path, absolute or relative to the calling file's
-# directory
-sub _root_from_argument {
-    my ($given_root) = @_;
-    confess 'root must be a single path: a string, or an object that stringifies'
-        if ref $given_root && !blessed $given_root;
-    confess 'root must not be empty' if "$given_root" eq '';
-
-    my $root = path($given_root);
-    return $root if $root->is_absolute;
-
-    my $caller_dir = _caller_dir()
-        // confess "cannot resolve root '$root': the calling file is unknown, so give an absolute root";
-    return $caller_dir->child($root);
-}
-
-# TEST_CODEAUDIT_ROOT, which must be absolute
-sub _root_from_environment {
-    my $root = path( $ENV{TEST_CODEAUDIT_ROOT} );
-    confess "TEST_CODEAUDIT_ROOT must be an absolute path, not '$root'" unless $root->is_absolute;
-    return $root;
-}
-
-# The repository root found above the calling file's directory
-sub _root_above_calling_file {
-    my $caller_dir = _caller_dir()
-        // confess
-        'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
-    return _detect_root($caller_dir)
-        // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
-}
-
-# The directory of the file that called ok_code_audit, as a real path, or
-# undef when that file is unknown, as in a string eval. It honours
-# $Test::Builder::Level as Test::Builder does: 1 names ok_code_audit's caller,
-# and a wrapper that raises it by one names its own caller instead.
-sub _caller_dir {
-    my $depth = 1;
-    while ( ( caller $depth )[3] ne __PACKAGE__ . '::ok_code_audit' ) {
-        $depth++;
-    }
-
-    # A level beyond the outermost caller names the outermost caller
-    my $level = $Test::Builder::Level || 1;
-    while ( $level > 1 && !caller( $depth + $level - 1 ) ) {
-        $level--;
-    }
-
-    my $file = path( ( caller( $depth + $level - 1 ) )[1] )->absolute($START_DIR);
-    return unless $file->is_file;
-    return $file->parent->realpath;
-}
-
-# The repository root above a directory: for each root marker in priority
-# order, the nearest directory that has it; else the parent of the outermost
-# test directory; else undef
-sub _detect_root {
-    my ($dir) = @_;
-
-    my @ancestors = ($dir);
-    while ( !$ancestors[-1]->is_rootdir ) {
-        push @ancestors, $ancestors[-1]->parent;
-    }
-
-    for my $marker ( ROOT_MARKERS() ) {
-        # A file or a directory: .git is a file in worktrees
-        my ($nearest) = grep { $_->child($marker)->exists } @ancestors;
-        return $nearest if defined $nearest;
-    }
-
-    my %test_dirs = map { $_ => 1 } TEST_DIRS();
-    my ($outermost) = reverse grep { $test_dirs{ $_->basename } } @ancestors;
-    return defined $outermost ? $outermost->parent : undef;
 }
 
 # The directories to search, as real paths: each path in the directory
@@ -587,9 +558,8 @@ The C<root> argument.
 
 =item 2.
 
-The C<TEST_CODEAUDIT_ROOT> environment variable, which must be an absolute
-path to a directory (anything else is a fatal error). Use it to set the root
-for a whole test suite.
+The C<TEST_CODEAUDIT_ROOT> environment variable, read as the C<root> argument
+is. Use it, with an absolute path, to set the root for a whole test suite.
 
 =item 3.
 
