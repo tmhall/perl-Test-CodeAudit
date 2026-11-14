@@ -50,10 +50,6 @@ sub ok_code_audit {
     my $tb = Test::Builder->new;
     my $ok = $tb->ok( $result->{ok}, $result->{name} );
     $tb->diag( _diagnostics($result) ) unless $ok;
-    if ( $ENV{TEST_VERBOSE} ) {
-        my $root = defined $result->{root} ? $result->{root} : '(none)';
-        $tb->note("code audit root: $root; $result->{files_scanned} files scanned");
-    }
     return $ok;
 }
 
@@ -680,9 +676,7 @@ path needs one, also fails the test, with a diagnostic saying which.
 
 An audit with no files to scan, because the directories are empty or the
 filters leave nothing, passes: the rule still holds, and will catch a file
-that is added later. Under C<TEST_VERBOSE> a passing or failing call notes
-the root it used and how many files it scanned, so an empty audit shows as
-C<0 files scanned>.
+that is added later.
 
 =head1 SEE ALSO
 

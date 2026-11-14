@@ -16,10 +16,6 @@ use Test::CodeAudit;
 
 # The exact TAP that ok_code_audit prints, and what it returns.
 
-# Under TEST_VERBOSE, as with prove -v, ok_code_audit adds a note this exact
-# output does not expect
-delete $ENV{TEST_VERBOSE};
-
 my @repo = ( root => 'fixtures/repo' );
 
 # Calls ok_code_audit with args and checks the TAP it prints: "ok" named

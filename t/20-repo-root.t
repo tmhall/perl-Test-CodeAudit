@@ -8,8 +8,11 @@ use Cwd ();
 use File::Path qw(mkpath);
 use File::Spec;
 use File::Temp qw(tempdir);
+use FindBin ();
 use Test::Script;
 
+use lib "$FindBin::Bin/lib";
+use Local::Paths qw(native_path);
 use Test::CodeAudit ();
 
 # The expected messages are long literals, clearer without /x
@@ -18,7 +21,8 @@ use Test::CodeAudit ();
 # Where relative directories are resolved from. Each case lays out a
 # repository in a temporary directory, writes a test script into it that
 # makes one ok_code_audit call, and runs it, so the root is found from a real
-# calling file. Under TEST_VERBOSE, ok_code_audit notes the root it used.
+# calling file. A case shows the root it expects with a probe file in that
+# root's lib/, which the audit must list, relative to the root.
 
 my $temp_dir = Cwd::abs_path( tempdir( CLEANUP => 1 ) );
 
@@ -47,10 +51,16 @@ sub write_file_in_temp_dir {
     return;
 }
 
+# Each probe file has its own name, so a probe left by an earlier case under
+# another root can't stand in for this case's
+my $probe_count = 0;
+
 # Lays out tree, writes a test script at script that calls ok_code_audit with
-# args, and runs it. With expected_failure, checks that the audit fails with
-# diagnostics matching it; with expected_root, checks that it passes and
-# notes that root. The audit's pattern matches nothing, not even the script.
+# args, and runs it. The audit's pattern matches only probe files. With
+# expected_root, a directory under the temporary directory, writes a probe
+# file in its lib/ and checks that the audit fails listing it relative to that
+# root. With expected_failure, checks that the audit fails with diagnostics
+# matching it. With neither, checks that the audit passes.
 sub ok_code_audit_root_detection {
     my %args = @_;
 
@@ -67,8 +77,11 @@ sub ok_code_audit_root_detection {
 
     write_file_in_temp_dir( $_, '' ) for @$tree;
 
+    my $probe = 'lib/probe' . ++$probe_count . '.pm';
+    write_file_in_temp_dir( "$expected_root/$probe", 'probe' ) if defined $expected_root;
+
     # A string eval has no calling file
-    my $call = "ok_code_audit( name => 'audit', pattern => qr/z{100}/, $args )";
+    my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
     $call = "eval q{ $call; 1 } or die \$@" if $string_eval;
     write_file_in_temp_dir( $script, <<"END_SCRIPT" );
 use strict;
@@ -83,14 +96,16 @@ END_SCRIPT
     my $script_path = join '/', File::Spec->splitdir( File::Spec->abs2rel( path_in_temp_dir($script) ) );
 
     local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
-    local $ENV{TEST_VERBOSE}        = 1;
 
-    if ( defined $expected_failure ) {
+    if ( defined $expected_root ) {
+        script_fails( $script_path, { exit => 1 }, "$test_name: finds the probe" );
+        script_stderr_like( qr/^\#\s+\Q${\ native_path($probe) }\E$/m, "$test_name: lists it relative to the root" );
+    } elsif ( defined $expected_failure ) {
         script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
         script_stderr_like( $expected_failure, "$test_name: says why" );
     } else {
         script_runs( $script_path, "$test_name: passes" );
-        script_stdout_like( qr/^\# code audit root: \Q$expected_root\E;/m, "$test_name: root" );
+        script_stderr_is( '', "$test_name: says nothing" );
     }
 
     return;
@@ -101,26 +116,26 @@ subtest 'ok_code_audit(directory => ?, ...) finds the nearest .git' => sub {
         {   test_name     => 'a .git directory',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/deep/dir/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('git'),
+            args          => "directory => 'lib'",
+            expected_root => 'git',
         },
         {   test_name     => 'not fooled by a nested t/',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/fixtures/t/y.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('git'),
+            args          => "directory => 'lib'",
+            expected_root => 'git',
         },
         {   test_name     => 'a .git file, as in worktrees',
             tree          => ['worktree/.git'],
             script        => 'worktree/t/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('worktree'),
+            args          => "directory => 'lib'",
+            expected_root => 'worktree',
         },
         {   test_name     => 'over a nearer build file',
             tree          => [ 'both/.git/HEAD', 'both/sub/Makefile.PL' ],
             script        => 'both/sub/t/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('both'),
+            args          => "directory => 'lib'",
+            expected_root => 'both',
         },
     );
 
@@ -135,16 +150,16 @@ subtest 'ok_code_audit(directory => ?, ...) finds the nearest root marker, in pr
                 +{  test_name     => $_,
                     tree          => ["marker-$_/$_"],
                     script        => "marker-$_/t/x.t",
-                    args          => "directory => '.'",
-                    expected_root => path_in_temp_dir("marker-$_"),
+                    args          => "directory => 'lib'",
+                    expected_root => "marker-$_",
                  }
             } Test::CodeAudit::ROOT_MARKERS()
         ),
         {   test_name     => 'Makefile.PL over a nearer dist.ini',
             tree          => [ 'ranked/Makefile.PL', 'ranked/sub/dist.ini' ],
             script        => 'ranked/sub/t/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('ranked'),
+            args          => "directory => 'lib'",
+            expected_root => 'ranked',
         },
     );
 
@@ -157,18 +172,18 @@ subtest 'ok_code_audit(directory => ?, ...) without a root marker finds the pare
     my @cases = (
         {   test_name     => 'outermost t/',
             script        => 'plain/t/fixtures/t/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('plain'),
+            args          => "directory => 'lib'",
+            expected_root => 'plain',
         },
         {   test_name     => 'xt/',
             script        => 'plain-xt/xt/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('plain-xt'),
+            args          => "directory => 'lib'",
+            expected_root => 'plain-xt',
         },
         {   test_name     => 'qa/',
             script        => 'plain-qa/qa/server/unit/x.t',
-            args          => "directory => '.'",
-            expected_root => path_in_temp_dir('plain-qa'),
+            args          => "directory => 'lib'",
+            expected_root => 'plain-qa',
         },
     );
 
@@ -182,28 +197,28 @@ subtest 'ok_code_audit(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detec
         {   test_name     => 'a relative root resolves against the calling file',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/deep/dir/x.t',
-            args          => "directory => '.', root => '../..'",
-            expected_root => path_in_temp_dir('git/t'),
+            args          => "directory => 'lib', root => '../..'",
+            expected_root => 'git/t',
         },
         {   test_name     => 'an absolute root',
             tree          => [ 'git/.git/HEAD', 'other/lib/C.pm' ],
             script        => 'git/t/deep/dir/x.t',
-            args          => "directory => '.', root => '${\ path_in_temp_dir('other') }'",
-            expected_root => path_in_temp_dir('other'),
+            args          => "directory => 'lib', root => '${\ path_in_temp_dir('other') }'",
+            expected_root => 'other',
         },
         {   test_name               => 'TEST_CODEAUDIT_ROOT',
             tree                    => [ 'git/.git/HEAD', 'other/lib/C.pm' ],
             script                  => 'git/t/deep/dir/x.t',
-            args                    => "directory => '.'",
+            args                    => "directory => 'lib'",
             ENV_TEST_CODEAUDIT_ROOT => path_in_temp_dir('other'),
-            expected_root           => path_in_temp_dir('other'),
+            expected_root           => 'other',
         },
         {   test_name               => 'the root argument beats TEST_CODEAUDIT_ROOT',
             tree                    => [ 'git/.git/HEAD', 'other/lib/C.pm' ],
             script                  => 'git/t/deep/dir/x.t',
-            args                    => "directory => '.', root => '../..'",
+            args                    => "directory => 'lib', root => '../..'",
             ENV_TEST_CODEAUDIT_ROOT => path_in_temp_dir('other'),
-            expected_root           => path_in_temp_dir('git/t'),
+            expected_root           => 'git/t',
         },
     );
 
@@ -223,11 +238,10 @@ subtest 'ok_code_audit(...) with no root' => sub {
             expected_failure =>
                 qr/cannot find the repository root above \Q$nowhere\E; pass root => \.\.\. or set TEST_CODEAUDIT_ROOT/,
         },
-        {   test_name     => 'an absolute directory needs none',
-            tree          => [ 'nothing/here/README', 'git/lib/A.pm' ],
-            script        => 'nothing/here/x.t',
-            args          => "directory => '${\ path_in_temp_dir('git/lib') }'",
-            expected_root => '(none)',
+        {   test_name => 'an absolute directory needs none',
+            tree      => [ 'nothing/here/README', 'absolute/lib/A.pm' ],
+            script    => 'nothing/here/x.t',
+            args      => "directory => '${\ path_in_temp_dir('absolute/lib') }'",
         },
         {   test_name        => 'a relative root with no calling file, as in a string eval, fails',
             tree             => ['git/.git/HEAD'],
