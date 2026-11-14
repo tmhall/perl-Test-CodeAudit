@@ -59,8 +59,8 @@ my $probe_count = 0;
 # args, and runs it. The audit's pattern matches only probe files. With
 # expected_root, a directory under the temporary directory, writes a probe
 # file in its lib/ and checks that the audit fails listing it relative to that
-# root. With expected_failure, checks that the audit fails with diagnostics
-# matching it. With neither, checks that the audit passes.
+# root. With expected_exception, checks that the call dies with a message
+# matching it.
 sub ok_code_audit_root_detection {
     my %args = @_;
 
@@ -71,7 +71,7 @@ sub ok_code_audit_root_detection {
     my $string_eval             = delete $args{string_eval};
     my $env_test_codeaudit_root = delete $args{ENV_TEST_CODEAUDIT_ROOT};
     my $expected_root           = delete $args{expected_root};
-    my $expected_failure        = delete $args{expected_failure};
+    my $expected_exception      = delete $args{expected_exception};
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
@@ -83,12 +83,15 @@ sub ok_code_audit_root_detection {
     # A string eval has no calling file
     my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
     $call = "eval q{ $call; 1 } or die \$@" if $string_eval;
+
+    # A die exits with \$! as its status, which varies, so the script reports
+    # the exception itself and exits with 255
     write_file_in_temp_dir( $script, <<"END_SCRIPT" );
 use strict;
 use warnings;
 use Test::More tests => 1;
 use Test::CodeAudit;
-$call;
+eval { $call; 1 } or do { print STDERR \$@; exit 255 };
 END_SCRIPT
 
     # Test::Script wants the path relative to the current directory, with
@@ -100,12 +103,9 @@ END_SCRIPT
     if ( defined $expected_root ) {
         script_fails( $script_path, { exit => 1 }, "$test_name: finds the probe" );
         script_stderr_like( qr/^\#\s+\Q${\ native_path($probe) }\E$/m, "$test_name: lists it relative to the root" );
-    } elsif ( defined $expected_failure ) {
-        script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
-        script_stderr_like( $expected_failure, "$test_name: says why" );
     } else {
-        script_runs( $script_path, "$test_name: passes" );
-        script_stderr_is( '', "$test_name: says nothing" );
+        script_fails( $script_path, { exit => 255 }, "$test_name: dies" );
+        script_stderr_like( $expected_exception, "$test_name: says why" );
     }
 
     return;
@@ -227,28 +227,30 @@ subtest 'ok_code_audit(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detec
     ok_code_audit_root_detection(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(...) with no root' => sub {
+subtest 'ok_code_audit(...) dies when no root can be found' => sub {
     my $nowhere = path_in_temp_dir('nothing/here');
 
     my @cases = (
-        {   test_name        => 'a relative directory fails',
-            tree             => ['nothing/here/README'],
-            script           => 'nothing/here/x.t',
-            args             => "directory => 'lib'",
-            expected_failure =>
+        {   test_name          => 'a relative directory',
+            tree               => ['nothing/here/README'],
+            script             => 'nothing/here/x.t',
+            args               => "directory => 'lib'",
+            expected_exception =>
                 qr/cannot find the repository root above \Q$nowhere\E; pass root => \.\.\. or set TEST_CODEAUDIT_ROOT/,
         },
-        {   test_name => 'an absolute directory needs none',
-            tree      => [ 'nothing/here/README', 'absolute/lib/A.pm' ],
-            script    => 'nothing/here/x.t',
-            args      => "directory => '${\ path_in_temp_dir('absolute/lib') }'",
+        {   test_name          => 'an absolute directory',
+            tree               => [ 'nothing/here/README', 'absolute/lib/A.pm' ],
+            script             => 'nothing/here/x.t',
+            args               => "directory => '${\ path_in_temp_dir('absolute/lib') }'",
+            expected_exception =>
+                qr/cannot find the repository root above \Q$nowhere\E; pass root => \.\.\. or set TEST_CODEAUDIT_ROOT/,
         },
-        {   test_name        => 'a relative root with no calling file, as in a string eval, fails',
-            tree             => ['git/.git/HEAD'],
-            script           => 'git/t/eval.t',
-            args             => "directory => 'lib', root => 'relative'",
-            string_eval      => 1,
-            expected_failure => qr/cannot resolve root 'relative': the calling file is unknown, so give an absolute root/,
+        {   test_name          => 'a relative root with no calling file, as in a string eval',
+            tree               => ['git/.git/HEAD'],
+            script             => 'git/t/eval.t',
+            args               => "directory => 'lib', root => 'relative'",
+            string_eval        => 1,
+            expected_exception => qr/cannot resolve root 'relative': the calling file is unknown, so give an absolute root/,
         },
     );
 
