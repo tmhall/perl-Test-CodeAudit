@@ -4,15 +4,9 @@ use warnings;
 use Test::More;
 
 use Carp qw(confess);
-use Cwd ();
-use File::Path qw(mkpath);
-use File::Spec;
-use File::Temp qw(tempdir);
-use FindBin ();
+use Path::Tiny ();
 use Test::Script;
 
-use lib "$FindBin::Bin/lib";
-use Local::Paths qw(native_path);
 use Test::CodeAudit ();
 
 # The expected messages are long literals, clearer without /x
@@ -24,7 +18,10 @@ use Test::CodeAudit ();
 # calling file. A case shows the root it expects with a probe file in that
 # root's lib/, which the audit must list, relative to the root.
 
-my $temp_dir = Cwd::abs_path( tempdir( CLEANUP => 1 ) );
+# The temporary directory is removed when $temp goes out of scope; the cases
+# use its real path, which the root found from a calling file always is
+my $temp     = Path::Tiny->tempdir;
+my $temp_dir = $temp->realpath;
 
 if ( my $skip_reason = skip_reason_for_temp_dir($temp_dir) ) {
     plan skip_all => $skip_reason;
@@ -34,20 +31,14 @@ if ( my $skip_reason = skip_reason_for_temp_dir($temp_dir) ) {
 
 delete $ENV{TEST_CODEAUDIT_ROOT};
 
-# The relative path is written with / on every platform
 sub path_in_temp_dir {
     my ($relative) = @_;
-    return File::Spec->catfile( $temp_dir, split m{/}, $relative );
+    return $temp_dir->child($relative);
 }
 
 sub write_file_in_temp_dir {
     my ( $relative, $content ) = @_;
-    my $file = path_in_temp_dir($relative);
-    my ( $volume, $dirs ) = File::Spec->splitpath($file);
-    mkpath( File::Spec->catpath( $volume, $dirs, '' ) );
-    open my $fh, '>', $file or die "cannot create $file: $!";
-    print {$fh} $content or die "cannot write $file: $!";
-    close $fh            or die "cannot close $file: $!";
+    path_in_temp_dir($relative)->touchpath->spew_raw($content);
     return;
 }
 
@@ -95,14 +86,14 @@ eval { $call; 1 } or do { print STDERR \$@; exit 255 };
 END_SCRIPT
 
     # Test::Script wants the path relative to the current directory, with
-    # forward slashes
-    my $script_path = join '/', File::Spec->splitdir( File::Spec->abs2rel( path_in_temp_dir($script) ) );
+    # forward slashes, as Path::Tiny writes it
+    my $script_path = path_in_temp_dir($script)->relative->stringify;
 
     local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
 
     if ( defined $expected_root ) {
         script_fails( $script_path, { exit => 1 }, "$test_name: finds the probe" );
-        script_stderr_like( qr/^\#\s+\Q${\ native_path($probe) }\E$/m, "$test_name: lists it relative to the root" );
+        script_stderr_like( qr/^\#\s+\Q$probe\E$/m, "$test_name: lists it relative to the root" );
     } else {
         script_fails( $script_path, { exit => 255 }, "$test_name: dies" );
         script_stderr_like( $expected_exception, "$test_name: says why" );
@@ -267,25 +258,24 @@ subtest 'ok_code_audit(...) dies when no root can be found' => sub {
 sub skip_reason_for_temp_dir {
     my ($temp_dir_to_check) = @_;
 
-    my $skip_reason;
-
-    my @root_markers = Test::CodeAudit::ROOT_MARKERS();
-    my $dir          = $temp_dir_to_check;
-    while ( !defined $skip_reason ) {
-        my ($marker) = grep { -e File::Spec->catfile( $dir, $_ ) } @root_markers;
-        if ( defined $marker ) {
-            $skip_reason = "$dir, at or above the temporary directory, has $marker, so it looks like a repository root";
-        } else {
-            my $parent = Cwd::abs_path( File::Spec->catdir( $dir, File::Spec->updir ) );
-            last if $parent eq $dir;
-            $dir = $parent;
-        }
+    my @dirs = ($temp_dir_to_check);
+    while ( !$dirs[-1]->is_rootdir ) {
+        push @dirs, $dirs[-1]->parent;
     }
 
-    if ( !defined $skip_reason ) {
-        my %test_dirs = map { $_ => 1 } Test::CodeAudit::TEST_DIRS();
-        my ($test_dir) = grep { $test_dirs{$_} } File::Spec->splitdir($temp_dir_to_check);
-        $skip_reason = "the temporary directory $temp_dir_to_check is under a $test_dir/ directory" if defined $test_dir;
+    my %test_dirs = map { $_ => 1 } Test::CodeAudit::TEST_DIRS();
+
+    my $skip_reason;
+    for my $dir (@dirs) {
+        my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::ROOT_MARKERS();
+        if ( defined $marker ) {
+            $skip_reason = "$dir, at or above the temporary directory, has $marker, so it looks like a repository root";
+            last;
+        }
+        if ( $test_dirs{ $dir->basename } ) {
+            $skip_reason = "the temporary directory $temp_dir_to_check is under a ${\ $dir->basename }/ directory";
+            last;
+        }
     }
 
     return $skip_reason;

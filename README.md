@@ -1,6 +1,6 @@
 # perl-Test-CodeAudit
 
-`Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `ok_code_audit` call searches directories for a pattern and fails, listing every matching file, if the pattern turns up. It is a lightweight companion to Perl::Critic: core modules only, Perl 5.10 and later.
+`Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `ok_code_audit` call searches directories for a pattern and fails, listing every matching file, if the pattern turns up. It is a lightweight companion to Perl::Critic: core modules and Path::Tiny only, Perl 5.10 and later.
 
 ```perl
 use Test::More;

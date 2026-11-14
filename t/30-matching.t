@@ -4,11 +4,8 @@ use warnings;
 use Test::Tester tests => 5;
 
 use Carp qw(confess);
-use FindBin ();
 use Test::More;
 
-use lib "$FindBin::Bin/lib";
-use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # The patterns under test are written as a test file would write them
@@ -49,7 +46,7 @@ sub ok_code_audit_matching {
         is( $result->{diag}, $expected_diag, "$test_name: diagnostics" );
     } else {
         my @listed = map { /\A[ ]{4}([^:\s]+)/ ? $1 : () } split /\n/, $result->{diag};
-        is_deeply( \@listed, [ map { native_path($_) } @$expected_files ], "$test_name: lists the matching files" );
+        is_deeply( \@listed, $expected_files, "$test_name: lists the matching files" );
     }
 
     return;
@@ -128,7 +125,7 @@ subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
             args          => [ pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 "  2 of 3 files under lib match ${\ qr/File::Temp/m }:",
-                ( map { '    ' . native_path($_) } qw(lib/Dirty.pm lib/Legacy/Old.pm) ),
+                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ),
                 '' ),
         },
         {   test_name     => 'no match has no diagnostics',
@@ -154,16 +151,15 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
             args          => [ rules => \@rules, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 '  2 of 3 files under lib match 1 or more of 3 rules:',
-                '    ' . native_path('lib/Dirty.pm') . ': File::Temp; debugger',
-                '    ' . native_path('lib/Legacy/Old.pm') . ': File::Temp',
+                '    lib/Dirty.pm: File::Temp; debugger',
+                '    lib/Legacy/Old.pm: File::Temp',
                 '' ),
         },
         {   test_name     => 'an unnamed rule is named by its pattern, and matches with /m',
             args          => [ rules => [ { pattern => qr/^use File::Temp;/ } ], directory => 'lib' ],
             expected_diag => join( "\n",
                 '  1 of 4 files under lib match 1 or more of 1 rule:',
-                '    ' . native_path('lib/Legacy/Old.pm') . ': ' . qr/^use File::Temp;/,
-                '' ),
+                '    lib/Legacy/Old.pm: ' . qr/^use File::Temp;/, '' ),
         },
         {   test_name     => 'no rule matching passes',
             args          => [ rules => [ $rules[2] ], directory => 'lib' ],

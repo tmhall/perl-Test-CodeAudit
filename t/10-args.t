@@ -4,7 +4,7 @@ use warnings;
 use Test::Tester tests => 7;
 
 use Carp qw(confess);
-use File::Spec;
+use Path::Tiny ();
 use Test::More;
 
 use Test::CodeAudit;
@@ -223,7 +223,7 @@ subtest 'ok_code_audit(root => ?, ...)' => sub {
         },
         {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
             args                    => [ pattern => qr/x/, directory => 'lib' ],
-            ENV_TEST_CODEAUDIT_ROOT => File::Spec->catdir( File::Spec->rootdir, 'no', 'such', 'root' ),
+            ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
             expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
         },
     );

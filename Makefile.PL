@@ -13,16 +13,14 @@ my %args = (
     MIN_PERL_VERSION => '5.010',
     PREREQ_PM        => {
         'Carp'          => 0,
-        'Cwd'           => 0,
         'Exporter'      => '5.57',
         'File::Find'    => 0,
-        'File::Spec'    => 0,
+        'Path::Tiny'    => '0.079',
         'Scalar::Util'  => 0,
         'Test::Builder' => 0,
         're'            => 0,
     },
     TEST_REQUIRES => {
-        'File::Temp'            => 0,
         'Test::Builder::Tester' => 0,
         'Test::More'            => '0.96',
         'Test::Script'          => '1.29',

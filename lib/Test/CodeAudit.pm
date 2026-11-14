@@ -14,16 +14,15 @@ BEGIN {
 
 use Exporter 5.57 qw(import);           # first, so a module loaded below can import from this one
 use Carp qw(confess);
-use Cwd        ();
 use File::Find ();
-use File::Spec ();
+use Path::Tiny qw(path);
 use Scalar::Util qw(blessed);
 use Test::Builder;
 
 # The directory the process started in. Caller file names are recorded at
 # compile time relative to it, so they still resolve after a test changes
 # directory.
-my $START_DIR = Cwd::getcwd();
+my $START_DIR = Path::Tiny->cwd;
 
 # What marks a repository root, in priority order, and the test directories
 # whose parent is the root when there is no marker. Public so tests and tools
@@ -34,9 +33,6 @@ sub ROOT_MARKERS {
     return ( @vcs_markers, @build_files );
 }
 sub TEST_DIRS { return qw(t xt qa) }
-
-# Detected roots, by the calling file's directory
-my %ROOT_CACHE;
 
 sub ok_code_audit {
     my %args = @_;
@@ -52,18 +48,17 @@ sub ok_code_audit {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $root     = _root( $given_root, _caller_file() );
-    my @dirs     = _validated_paths( 'directory', $directory, 1 );
-    my @excludes = defined $exclude_paths ? _validated_paths( 'exclude_paths', $exclude_paths, 0 ) : ();
+    my $root           = _process_root($given_root);
+    my @directories    = _process_directories( $directory, $root );
+    my %excluded_paths = _process_exclude_paths( $exclude_paths, $root );
+
     my ( $extension_filter, $filter_extensions ) = _extensions( $include_exts, $exclude_exts );
     my $normalised_rules = _rules( $pattern, $rules );
     my $single_pattern   = defined $pattern;
     my $test_name        = _name( $name, $single_pattern, $normalised_rules );
 
     my @problems;
-    my @search  = _search_dirs( \@dirs, $root );
-    my %exclude = map { ( _real_path( _absolute_path( $_, $root ) ) => 1 ) } @excludes;
-    my @files   = _files_to_audit( \@search, \%exclude, $extension_filter, $filter_extensions );
+    my @files   = _files_to_audit( \@directories, \%excluded_paths, $extension_filter, $filter_extensions );
     my @matches = _matching_files( \@files, $normalised_rules, $root, \@problems );
 
     # Called directly by the test, like Test::More's ok(), so the default
@@ -76,13 +71,127 @@ sub ok_code_audit {
                 problems       => \@problems,
                 matches        => \@matches,
                 files_scanned  => scalar @files,
-                dirs           => \@dirs,
+                directory      => $directory,
                 single_pattern => $single_pattern,
                 rules          => $normalised_rules,
             )
         );
     }
     return $ok;
+}
+
+# The root that relative paths resolve against, as a real path: from the root
+# argument, else from TEST_CODEAUDIT_ROOT, else found above the calling file
+sub _process_root {
+    my ($given_root) = @_;
+
+    my $root
+        = defined $given_root                       ? _root_from_argument($given_root)
+        : length( $ENV{TEST_CODEAUDIT_ROOT} // '' ) ? _root_from_environment()
+        :                                             _root_above_calling_file();
+
+    confess "root '$root' is not a directory" unless $root->is_dir;
+    return $root->realpath;
+}
+
+# The root argument: one path, absolute or relative to the calling file's
+# directory
+sub _root_from_argument {
+    my ($given_root) = @_;
+    confess 'root must be a single path: a string, or an object that stringifies'
+        if ref $given_root && !blessed $given_root;
+    confess 'root must not be empty' if "$given_root" eq '';
+
+    my $root = path($given_root);
+    return $root if $root->is_absolute;
+
+    my $caller_dir = _caller_dir()
+        // confess "cannot resolve root '$root': the calling file is unknown, so give an absolute root";
+    return $caller_dir->child($root);
+}
+
+# TEST_CODEAUDIT_ROOT, which must be absolute
+sub _root_from_environment {
+    my $root = path( $ENV{TEST_CODEAUDIT_ROOT} );
+    confess "TEST_CODEAUDIT_ROOT must be an absolute path, not '$root'" unless $root->is_absolute;
+    return $root;
+}
+
+# The repository root found above the calling file's directory
+sub _root_above_calling_file {
+    my $caller_dir = _caller_dir()
+        // confess
+        'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
+    return _detect_root($caller_dir)
+        // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
+}
+
+# The directory of the file that called ok_code_audit, as a real path, or
+# undef when that file is unknown, as in a string eval. It honours
+# $Test::Builder::Level as Test::Builder does: 1 names ok_code_audit's caller,
+# and a wrapper that raises it by one names its own caller instead.
+sub _caller_dir {
+    my $depth = 1;
+    while ( ( caller $depth )[3] ne __PACKAGE__ . '::ok_code_audit' ) {
+        $depth++;
+    }
+
+    # A level beyond the outermost caller names the outermost caller
+    my $level = $Test::Builder::Level || 1;
+    while ( $level > 1 && !caller( $depth + $level - 1 ) ) {
+        $level--;
+    }
+
+    my $file = path( ( caller( $depth + $level - 1 ) )[1] )->absolute($START_DIR);
+    return unless $file->is_file;
+    return $file->parent->realpath;
+}
+
+# The repository root above a directory: for each root marker in priority
+# order, the nearest directory that has it; else the parent of the outermost
+# test directory; else undef
+sub _detect_root {
+    my ($dir) = @_;
+
+    my @ancestors = ($dir);
+    while ( !$ancestors[-1]->is_rootdir ) {
+        push @ancestors, $ancestors[-1]->parent;
+    }
+
+    for my $marker ( ROOT_MARKERS() ) {
+        # A file or a directory: .git is a file in worktrees
+        my ($nearest) = grep { $_->child($marker)->exists } @ancestors;
+        return $nearest if defined $nearest;
+    }
+
+    my %test_dirs = map { $_ => 1 } TEST_DIRS();
+    my ($outermost) = reverse grep { $test_dirs{ $_->basename } } @ancestors;
+    return defined $outermost ? $outermost->parent : undef;
+}
+
+# The directories to search, as real paths: each path in the directory
+# argument, relative to the root or absolute. A path that does not exist, or
+# is not a directory, is a bug in the test file.
+sub _process_directories {
+    my ( $directory, $root ) = @_;
+    my @directories;
+    for my $given ( _validated_paths( 'directory', $directory, 1 ) ) {
+        my $path = path($given)->absolute($root);
+        confess "directory '$given' does not exist ($path)"     if !$path->exists;
+        confess "directory '$given' is not a directory ($path)" if !$path->is_dir;
+        push @directories, $path->realpath;
+    }
+    return @directories;
+}
+
+# The paths to skip, as a set of real paths: each path in the exclude_paths
+# argument, relative to the root or absolute. None when it is not given. A
+# path that does not exist is kept as it is; it never matches a file.
+sub _process_exclude_paths {
+    my ( $exclude_paths, $root ) = @_;
+    my @given = defined $exclude_paths ? _validated_paths( 'exclude_paths', $exclude_paths, 0 ) : ();
+    my @paths = map { path($_)->absolute($root) } @given;
+    return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
 }
 
 # The test name: the name argument, or one made from the pattern or rules
@@ -95,29 +204,15 @@ sub _name {
     return $single_pattern ? "code audit: $rules->[0]{original}" : 'code audit: ' . @$rules . ' rules';
 }
 
-# The directories to search, as real paths. A directory that does not exist,
-# or is not a directory, is a bug in the test file, so it is fatal.
-sub _search_dirs {
-    my ( $dirs, $root ) = @_;
-    my @search;
-    for my $dir (@$dirs) {
-        my $abs_dir = _absolute_path( $dir, $root );
-        confess "directory '$dir' does not exist ($abs_dir)"     if !-e $abs_dir;
-        confess "directory '$dir' is not a directory ($abs_dir)" if !-d $abs_dir;
-        push @search, _real_path($abs_dir);
-    }
-    return @search;
-}
-
 # The files that match a rule, each with the names of the rules it matches;
 # a file that cannot be read adds a problem instead
 sub _matching_files {
     my ( $files, $rules, $root, $problems ) = @_;
     my @matches;
     for my $file (@$files) {
-        my $text = _slurp($file);
+        my $text = eval { $file->slurp_raw };
         if ( !defined $text ) {
-            push @$problems, 'cannot read ' . _display_path( $file, $root ) . ": $!";
+            push @$problems, 'cannot read ' . _display_path( $file, $root ) . ": $@->{err}";
             next;
         }
         my @hits = grep { $text =~ $_->{pattern} } @$rules;
@@ -130,16 +225,6 @@ sub _matching_files {
             };
     }
     return @matches;
-}
-
-# A file's contents, or undef with $! set when it cannot be read
-sub _slurp {
-    my ($file) = @_;
-    open my $fh, '<:raw', $file or return;
-    local $/ = undef;
-    my $text = <$fh>;
-    close $fh or return;
-    return defined $text ? $text : '';
 }
 
 # pattern => qr// or rules => [ { pattern => qr//, name => '...' }, ... ],
@@ -235,90 +320,6 @@ sub _extensions {
     return ( $mode, \%exts );
 }
 
-# The root that relative paths resolve against, as a real path. A root that
-# cannot be found, or is not a directory, is a bug in the test setup.
-sub _root {
-    my ( $given_root, $caller_file ) = @_;
-    my $caller_dir = defined $caller_file ? _real_path( _dir_of($caller_file) ) : undef;
-    my $root;
-
-    if ( defined $given_root ) {
-        confess 'root must be a single path' if ref $given_root eq 'ARRAY';
-        my ($given) = _validated_paths( 'root', $given_root, 1 );
-        if ( File::Spec->file_name_is_absolute($given) ) {
-            $root = $given;
-        } elsif ( defined $caller_dir ) {
-            $root = File::Spec->catdir( $caller_dir, $given );
-        } else {
-            confess "cannot resolve root '$given': the calling file is unknown, so give an absolute root";
-        }
-    } elsif ( defined $ENV{TEST_CODEAUDIT_ROOT} && $ENV{TEST_CODEAUDIT_ROOT} ne '' ) {
-        $root = $ENV{TEST_CODEAUDIT_ROOT};
-        confess "TEST_CODEAUDIT_ROOT must be an absolute path, not '$root'"
-            unless File::Spec->file_name_is_absolute($root);
-    } elsif ( defined $caller_dir ) {
-        $root = _detect_root($caller_dir)
-            // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
-    } else {
-        confess 'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
-    }
-
-    confess "root '$root' is not a directory" unless -d $root;
-    return _real_path($root);
-}
-
-# The repository root above a directory: for each root marker in priority
-# order, the nearest directory that has it; else the parent of the outermost
-# test directory
-sub _detect_root {
-    my ($dir) = @_;
-    $dir = _real_path($dir);
-    return $ROOT_CACHE{$dir} if exists $ROOT_CACHE{$dir};
-
-    my @ancestors = _ancestors($dir);
-    my $root;
-MARKER:
-    for my $marker ( ROOT_MARKERS() ) {
-        for my $candidate (@ancestors) {
-
-            # A file or a directory: .git is a file in worktrees
-            if ( -e File::Spec->catfile( $candidate, $marker ) ) {
-                $root = $candidate;
-                last MARKER;
-            }
-        }
-    }
-    if ( !defined $root ) {
-        my %test_dirs = map { $_ => 1 } TEST_DIRS();
-        my ( $volume, $dirs ) = File::Spec->splitpath( $dir, 1 );
-        my @parts = File::Spec->splitdir($dirs);
-        for my $i ( 1 .. $#parts ) {
-            if ( $test_dirs{ $parts[$i] } ) {
-                $root = File::Spec->catpath( $volume, File::Spec->catdir( @parts[ 0 .. $i - 1 ] ), '' );
-                last;
-            }
-        }
-    }
-
-    return $ROOT_CACHE{$dir} = $root;
-}
-
-# A directory and each of its parents, nearest first
-sub _ancestors {
-    my ($dir) = @_;
-    my ( $volume, $dirs ) = File::Spec->splitpath( File::Spec->canonpath($dir), 1 );
-    my @parts = File::Spec->splitdir($dirs);
-    while ( @parts > 1 && $parts[-1] eq '' ) {
-        pop @parts;
-    }
-    my @ancestors;
-    while (@parts) {
-        push @ancestors, File::Spec->catpath( $volume, File::Spec->catdir(@parts), '' );
-        pop @parts;
-    }
-    return @ancestors;
-}
-
 # Every file to audit, sorted, without duplicates
 sub _files_to_audit {
     my ( $search, $exclude, $extension_filter, $filter_extensions ) = @_;
@@ -327,22 +328,21 @@ sub _files_to_audit {
         File::Find::find(
             {   no_chdir => 1,
                 wanted   => sub {
-                    my $path = File::Spec->canonpath($File::Find::name);
+                    my $path = path($File::Find::name);
                     if ( $exclude->{$path} ) {
-                        $File::Find::prune = 1 if -d $path;
+                        $File::Find::prune = 1 if $path->is_dir;
                         return;
                     }
-                    return unless -f $path;
+                    return unless $path->is_file;
                     if ($extension_filter) {
-                        my $base   = ( File::Spec->splitpath($path) )[2];
-                        my ($ext)  = $base =~ /.\.([^.]+)\z/s;
+                        my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
                         my $listed = defined $ext && $filter_extensions->{$ext};
                         return if $extension_filter eq 'include' ? !$listed : $listed;
                     }
                     push @files, $path unless $seen{$path}++;
                 },
             },
-            $dir
+            "$dir"
         );
     }
     my @sorted = sort @files;
@@ -355,7 +355,7 @@ sub _diagnostics {
     my $problems       = delete $args{problems}       // confess 'problems is required';
     my $matches        = delete $args{matches}        // confess 'matches is required';
     my $files_scanned  = delete $args{files_scanned}  // confess 'files_scanned is required';
-    my $dirs           = delete $args{dirs}           // confess 'dirs is required';
+    my $directory      = delete $args{directory}      // confess 'directory is required';
     my $single_pattern = delete $args{single_pattern} // confess 'single_pattern is required';
     my $rules          = delete $args{rules}          // confess 'rules is required';
 
@@ -365,7 +365,7 @@ sub _diagnostics {
 
     if (@$matches) {
         my $files = $files_scanned == 1 ? 'file' : 'files';
-        my $under = join ', ', @$dirs;
+        my $under = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
         if ($single_pattern) {
             push @lines, sprintf '  %d of %d %s under %s match %s:',
                 scalar @$matches, $files_scanned, $files, $under, $rules->[0]{pattern};
@@ -381,61 +381,10 @@ sub _diagnostics {
     return join "\n", @lines;
 }
 
-# The file that called ok_code_audit, honouring $Test::Builder::Level the way
-# Test::Builder does: 1 means the direct caller, and a wrapper that raises it
-# by one names its own caller instead
-sub _caller_file {
-    my $level = $Test::Builder::Level || 1;
-    my @frame;
-    while ( $level >= 1 ) {
-        # Inside this sub, caller(1) is ok_code_audit's caller
-        @frame = caller($level);
-        last if @frame;
-        $level--;
-    }
-    return unless @frame;
-    my $file = File::Spec->rel2abs( $frame[1], $START_DIR );
-    return -f $file ? $file : undef;
-}
-
-sub _absolute_path {
-    my ( $path, $root ) = @_;
-    return $path if File::Spec->file_name_is_absolute($path);
-    return File::Spec->catdir( $root, $path );
-}
-
-sub _dir_of {
-    my ($file) = @_;
-    my ( $volume, $dirs ) = File::Spec->splitpath($file);
-    return File::Spec->canonpath( File::Spec->catpath( $volume, $dirs, '' ) );
-}
-
-# An absolute path with symbolic links in its directories resolved, so paths
-# from different sources compare equal; paths that do not exist are only
-# cleaned up
-sub _real_path {
-    my ($path) = @_;
-    my $canon = File::Spec->canonpath($path);
-    if ( -d $canon ) {
-        my $real = eval { Cwd::abs_path($canon) };
-        return defined $real ? $real : $canon;
-    }
-    my ( $volume, $dirs, $file ) = File::Spec->splitpath($canon);
-    my $dir = File::Spec->catpath( $volume, $dirs, '' );
-    if ( $dir ne '' && -d $dir ) {
-        my $real = eval { Cwd::abs_path($dir) };
-        return File::Spec->catfile( $real, $file ) if defined $real;
-    }
-    return $canon;
-}
-
 # A path relative to the root when it is under the root, else absolute
 sub _display_path {
     my ( $path, $root ) = @_;
-    my $relative = File::Spec->abs2rel( $path, $root );
-    my ($first) = File::Spec->splitdir($relative);
-    return $path if $first eq File::Spec->updir;
-    return $relative;
+    return $root->subsumes($path) ? $path->relative($root) : $path;
 }
 
 sub _is_string {
@@ -495,7 +444,8 @@ it passes when no file matches, and fails listing every file that does.
 
 It is a lightweight companion to L<Perl::Critic>, for checks that are really
 "this text must not appear in this part of the codebase". It does not parse
-Perl, depends only on core modules, and runs on Perl 5.10 and later.
+Perl, depends only on core modules and L<Path::Tiny>, and runs on Perl 5.10
+and later.
 
 Because a pattern sees the whole file, one regex can express a ban, a ban
 with an opt-out comment (a negative lookahead for the comment), or a

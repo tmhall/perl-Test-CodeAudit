@@ -4,13 +4,10 @@ use warnings;
 use Test::Tester tests => 3;
 
 use Carp qw(confess);
-use Cwd ();
-use File::Spec;
 use FindBin ();
+use Path::Tiny qw(path);
 use Test::More;
 
-use lib "$FindBin::Bin/lib";
-use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # Which files an audit searches: directories, extensions and exclusions.
@@ -23,7 +20,7 @@ use Test::CodeAudit;
 # files a failing audit lists are the files it searched, less those two. An
 # audit that searches none of those files passes.
 
-my $fixture_repo = Cwd::abs_path( File::Spec->catdir( $FindBin::Bin, 'fixtures', 'repo' ) );
+my $fixture_repo = path($FindBin::Bin)->child('fixtures/repo')->realpath;
 my $file_temp    = qr/File::Temp/;
 
 # Calls ok_code_audit over the fixture tree with args, looking for
@@ -51,7 +48,7 @@ sub ok_code_audit_file_filters {
         is( $result->{diag}, $expected_diag, "$test_name: says why" );
     } else {
         my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
-        is_deeply( \@listed, [ map { native_path($_) } @$expected_files ], "$test_name: lists the files searched" );
+        is_deeply( \@listed, $expected_files, "$test_name: lists the files searched" );
     }
 
     return;
@@ -67,7 +64,8 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
             args          => [ directory => 'lib' ],
             expected_diag => join( "\n",
                 "  3 of 4 files under lib match ${\ qr/File::Temp/m }:",
-                ( map { '    ' . native_path($_) } qw(lib/Dirty.pm lib/Legacy/Old.pm lib/Notes.txt) ), '' ),
+                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm lib/Notes.txt) ),
+                '' ),
         },
         {   test_name      => 'several directories, sorted together',
             args           => [ directory => [ 'lib', 'bin' ], include_exts => [qw(pm pl)] ],
@@ -78,14 +76,14 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'an absolute directory is listed relative to the root',
-            args           => [ directory => File::Spec->catdir( $fixture_repo, 'bin' ) ],
+            args           => [ directory => $fixture_repo->child('bin') ],
             expected_files => [ 'bin/README', 'bin/tool.pl' ],
         },
         {   test_name => 'path objects that stringify',
             args      => [
-                directory     => Local::PathObject->new('lib'),
+                directory     => path('lib'),
                 include_exts  => ['pm'],
-                exclude_paths => [ Local::PathObject->new('lib/Legacy') ],
+                exclude_paths => [ path('lib/Legacy') ],
             ],
             expected_files => ['lib/Dirty.pm'],
         },
@@ -140,7 +138,7 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
             expected_files => [ 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'an absolute directory',
-            args           => [ directory => 'lib', exclude_paths => [ File::Spec->catdir( $fixture_repo, 'lib', 'Legacy' ) ] ],
+            args           => [ directory => 'lib', exclude_paths => [ $fixture_repo->child('lib/Legacy') ] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'a path that does not exist excludes nothing',
@@ -158,10 +156,3 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
     ok_code_audit_file_filters(%$_) for @cases;
 };
 
-# A path object, such as Path::Tiny makes, that stringifies to its path
-{
-
-    package Local::PathObject;
-    use overload '""' => sub { ${ $_[0] } }, fallback => 1;
-    sub new { my ( $class, $path ) = @_; return bless \$path, $class }
-}

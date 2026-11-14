@@ -5,13 +5,9 @@ use Test::More tests => 4;
 
 use Carp qw(confess);
 use Errno qw(EACCES);
-use File::Spec;
-use File::Temp qw(tempdir);
-use FindBin ();
+use Path::Tiny ();
 use Test::Builder::Tester;
 
-use lib "$FindBin::Bin/lib";
-use Local::Paths qw(native_path);
 use Test::CodeAudit;
 
 # The exact TAP that ok_code_audit prints, and what it returns.
@@ -78,10 +74,8 @@ subtest 'ok_code_audit(...) that fails prints not ok, where it was called, and w
         {   test_name => 'a pattern lists the matching files',
             args => [ @repo, name => 'no File::Temp', pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_name => 'no File::Temp',
-            expected_diag => [
-                "  2 of 3 files under lib match ${\ qr/File::Temp/m }:",
-                map { '    ' . native_path($_) } qw(lib/Dirty.pm lib/Legacy/Old.pm),
-            ],
+            expected_diag =>
+                [ "  2 of 3 files under lib match ${\ qr/File::Temp/m }:", map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm), ],
         },
         {   test_name => 'rules name what each file broke',
             args      => [
@@ -95,8 +89,8 @@ subtest 'ok_code_audit(...) that fails prints not ok, where it was called, and w
             expected_name => 'temp dirs',
             expected_diag => [
                 '  2 of 3 files under lib match 1 or more of 2 rules:',
-                '    ' . native_path('lib/Dirty.pm') . ': File::Temp; debugger',
-                '    ' . native_path('lib/Legacy/Old.pm') . ': File::Temp',
+                '    lib/Dirty.pm: File::Temp; debugger',
+                '    lib/Legacy/Old.pm: File::Temp',
             ],
         },
     );
@@ -107,11 +101,9 @@ subtest 'ok_code_audit(...) that fails prints not ok, where it was called, and w
 };
 
 subtest 'ok_code_audit(...) with a problem prints it as a diagnostic' => sub {
-    my $unreadable_dir = tempdir( CLEANUP => 1 );
-    my $unreadable     = File::Spec->catfile( $unreadable_dir, 'Secret.pm' );
-    open my $fh, '>', $unreadable or die "cannot create $unreadable: $!";
-    close $fh or die "cannot close $unreadable: $!";
-    chmod 0000, $unreadable or die "cannot chmod $unreadable: $!";
+    my $unreadable_dir = Path::Tiny->tempdir;
+    my $unreadable     = $unreadable_dir->child('Secret.pm')->touch;
+    $unreadable->chmod(0000);
     plan skip_all => 'an unreadable file stays readable here, as for root or on Windows' if -r $unreadable;
 
     my $permission_denied = do { local $! = EACCES; "$!" };
@@ -136,7 +128,7 @@ subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level' 
     test_out('not ok 1 - through a helper');
     test_fail(+1);
     ok_code_audit_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, directory => 'lib' );
-    test_diag( "  1 of 4 files under lib match ${\ qr/\$DB::single/m }:", '    ' . native_path('lib/Dirty.pm') );
+    test_diag( "  1 of 4 files under lib match ${\ qr/\$DB::single/m }:", '    lib/Dirty.pm' );
     test_test('reports the line that called the helper');
 };
 
