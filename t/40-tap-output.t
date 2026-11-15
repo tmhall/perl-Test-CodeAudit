@@ -51,12 +51,12 @@ subtest 'ok_code_audit(...) that passes prints only ok' => sub {
         },
         {   test_name     => 'without a name, named for the pattern',
             args          => [ @repo, pattern => qr/never appears anywhere/, directory => 'lib' ],
-            expected_name => "code audit: ${\ qr/never appears anywhere/ }",
+            expected_name => "ok_code_audit: ${\ qr/never appears anywhere/ }",
         },
         {   test_name => 'without a name, a rules audit is named for how many rules it has',
             args      =>
                 [ @repo, rules => [ { pattern => qr/never appears/ }, { pattern => qr/nor does this/ } ], directory => 'lib' ],
-            expected_name => 'code audit: 2 rules',
+            expected_name => 'ok_code_audit: 2 rules',
         },
     );
 

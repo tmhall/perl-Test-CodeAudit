@@ -324,8 +324,8 @@ sub _process_name {
 
     $name
         //= @$rules == 1
-        ? "code audit: $rules->[0]{name}"
-        : 'code audit: ' . @$rules . ' rules';
+        ? "ok_code_audit: $rules->[0]{name}"
+        : 'ok_code_audit: ' . @$rules . ' rules';
 
     return $name;
 }
@@ -451,8 +451,8 @@ rule, or a C<pattern>, is required.
 
 =item name
 
-The test name. Defaults to C<code audit: E<lt>rule nameE<gt>> for one rule,
-or C<code audit: E<lt>nE<gt> rules>.
+The test name. Defaults to C<ok_code_audit: E<lt>rule nameE<gt>> for one
+rule, or C<ok_code_audit: E<lt>nE<gt> rules>.
 
 =back
 
