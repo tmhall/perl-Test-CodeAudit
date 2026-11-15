@@ -51,7 +51,7 @@ sub ok_code_audit {
     my %excluded_paths = _process_exclude_paths( $exclude_paths, $root, $calling_file );
     my $included_exts  = _process_exts($include_exts);
     my $excluded_exts  = _process_exts($exclude_exts);
-    my @rules          = _process_rules( $rules, $pattern, defined $name );
+    my @rules          = _process_rules( $pattern, $rules, defined $name );
     my $test_name      = _process_name( $name, \@rules );
 
     # Files to audit, sorted, no dups: under dirs, minus excluded paths,
@@ -275,9 +275,9 @@ sub _process_exts {
 # Unnamed rule named for its pattern, unless test named: pattern may hold
 # a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
-    my ( $rules, $pattern_arg, $test_named ) = @_;
+    my ( $given_pattern, $given_rules, $is_test_named ) = @_;
 
-    my @given = ( ( defined $pattern_arg ? { pattern => $pattern_arg } : () ), @{ $rules // [] } )
+    my @given = ( ( defined $given_pattern ? { pattern => $given_pattern } : () ), @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
 
     my @rules;
@@ -292,9 +292,9 @@ sub _process_rules {
         confess 'rule pattern must be a Regexp (qr//)' if !is_regexp($pattern);
 
         $name
-            //= !$test_named ? "$pattern"
-            : @given == 1    ? 'the pattern'
-            :                  'rule ' . ( $i + 1 );
+            //= !$is_test_named ? "$pattern"
+            : @given == 1       ? 'the pattern'
+            :                     'rule ' . ( $i + 1 );
 
         my %rule = (
             name    => $name,
