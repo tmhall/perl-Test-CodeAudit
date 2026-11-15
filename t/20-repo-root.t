@@ -251,6 +251,7 @@ sub skip_reason_for_temp_dir {
     my ($temp_dir_to_check) = @_;
 
     my @dirs = ($temp_dir_to_check);
+
     while ( !$dirs[-1]->is_rootdir ) {
         push @dirs, $dirs[-1]->parent;
     }
@@ -258,12 +259,14 @@ sub skip_reason_for_temp_dir {
     my %test_dirs = map { $_ => 1 } Test::CodeAudit::TEST_DIRS();
 
     my $skip_reason;
+
     for my $dir (@dirs) {
         my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::ROOT_MARKERS();
         if ( defined $marker ) {
             $skip_reason = "$dir, at or above the temporary directory, has $marker, so it looks like a repository root";
             last;
         }
+
         if ( $test_dirs{ $dir->basename } ) {
             $skip_reason = "the temporary directory $temp_dir_to_check is under a ${\ $dir->basename }/ directory";
             last;

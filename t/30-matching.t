@@ -119,10 +119,10 @@ subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
 
 subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
     my @cases = (
-        {   test_name     => 'a match shows the pattern as matched, with /m, and lists the files',
+        {   test_name     => 'a match shows the pattern as written and lists the files',
             args          => [ pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
-                "  2 of 3 files under lib match ${\ qr/File::Temp/m }:",
+                "  2 of 3 files under lib match ${\ qr/File::Temp/ }:",
                 ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ),
                 '' ),
         },
@@ -153,11 +153,10 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
                 '    lib/Legacy/Old.pm: File::Temp',
                 '' ),
         },
-        {   test_name     => 'an unnamed rule is named by its pattern, and matches with /m',
+        {   test_name     => 'one unnamed rule reports as a pattern does, and matches with /m',
             args          => [ rules => [ { pattern => qr/^use File::Temp;/ } ], directory => 'lib' ],
-            expected_diag => join( "\n",
-                '  1 of 4 files under lib match 1 or more of 1 rule:',
-                '    lib/Legacy/Old.pm: ' . qr/^use File::Temp;/, '' ),
+            expected_diag =>
+                join( "\n", "  1 of 4 files under lib match ${\ qr/^use File::Temp;/ }:", '    lib/Legacy/Old.pm', '' ),
         },
         {   test_name     => 'no rule matching passes',
             args          => [ rules => [ $rules[2] ], directory => 'lib' ],

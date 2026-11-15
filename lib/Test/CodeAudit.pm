@@ -16,7 +16,6 @@ use Exporter 5.57 qw(import);           # first: modules loaded below may import
 use Carp qw(confess);
 use File::Find ();
 use Path::Tiny qw(path);
-use Scalar::Util qw(blessed);
 use Test::Builder;
 
 # Start dir. Caller file names recorded relative to it at compile time,
@@ -49,11 +48,10 @@ sub ok_code_audit {
     my $root           = _process_root($given_root);
     my @directories    = _process_directories( $directory, $root );
     my %excluded_paths = _process_exclude_paths( $exclude_paths, $root );
-    my $included_exts  = _process_include_exts($include_exts);
-    my $excluded_exts  = _process_exclude_exts( $exclude_exts, $include_exts );
-    my $pattern_rule   = _process_pattern($pattern);
-    my @rules          = _process_rules( $rules, $pattern_rule );
-    my $test_name      = _process_name( name => $name, pattern => $pattern, rules => \@rules );
+    my $included_exts  = _process_exts($include_exts);
+    my $excluded_exts  = _process_exts($exclude_exts);
+    my @rules          = _process_rules( $rules, $pattern );
+    my $test_name      = _process_name( $name, \@rules );
 
     my @files = _files_to_audit(
         directories    => \@directories,
@@ -61,24 +59,38 @@ sub ok_code_audit {
         included_exts  => $included_exts,
         excluded_exts  => $excluded_exts,
     );
-    my ( $matches, $problems ) = _audit_files( files => \@files, rules => \@rules, root => $root );
+
+    my @matches = _audit_files(
+        files => \@files,
+        rules => \@rules,
+        root  => $root,
+    );
 
     # Called directly by test, like ok(): default Level reports caller's
     # file and line
     my $tb = Test::Builder->new;
-    my $ok = $tb->ok( !@$problems && !@$matches, $test_name );
+    my $ok = $tb->ok( !@matches, $test_name );
+
+    # Failed: how many files matched what, then each file, with the rules it
+    # broke when more than one rule
     if ( !$ok ) {
-        $tb->diag(
-            _diagnostics(
-                problems       => $problems,
-                matches        => $matches,
-                files_scanned  => scalar @files,
-                directory      => $directory,
-                single_pattern => defined $pattern,
-                rules          => \@rules,
-            )
-        );
+        my ( $matching, @listed );
+
+        if ( @rules == 1 ) {
+            $matching = $rules[0]{name};
+            @listed   = map { $_->{display} } @matches;
+        } else {
+            $matching = '1 or more of ' . @rules . ' rules';
+            @listed   = map { "$_->{display}: " . join '; ', @{ $_->{rules} } } @matches;
+        }
+
+        my $files  = @files == 1 ? 'file' : 'files';
+        my $under  = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
+        my $header = sprintf '  %d of %d %s under %s match %s:', scalar @matches, scalar @files, $files, $under, $matching;
+
+        $tb->diag( join "\n", $header, map {"    $_"} @listed );
     }
+
     return $ok;
 }
 
@@ -96,9 +108,11 @@ sub _process_root {
         # raises level, gets its caller. Capped at outermost caller.
         my $caller_file = do {
             my $level = $Test::Builder::Level || 1;
+
             while ( $level > 1 && !caller $level ) {
                 $level--;
             }
+
             path( ( caller $level )[1] )->absolute($CWD_AT_START);
         };
 
@@ -117,6 +131,7 @@ sub _process_root {
         } else {
             # Find repo root in or above calling file's dir
             my @caller_dir_to_rootdir = ($caller_dir);
+
             while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
                 push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
             }
@@ -124,9 +139,11 @@ sub _process_root {
             # Candidates, best first: dirs with each marker, in marker order,
             # nearest first; then parent of outermost test dir
             my @candidates;
+
             for my $marker ( ROOT_MARKERS() ) {
                 push @candidates, grep { $_->child($marker)->exists } @caller_dir_to_rootdir;
             }
+
             my %test_dirs = map { $_ => 1 } TEST_DIRS();
             my ($outermost_test_dir) = grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
             push @candidates, $outermost_test_dir->parent if defined $outermost_test_dir;
@@ -136,7 +153,10 @@ sub _process_root {
         }
     }
 
-    confess "root '$root' is not a directory" unless $root->is_dir;
+    if ( !$root->is_dir ) {
+        confess "root '$root' is not a directory";
+    }
+
     return $root->realpath;
 }
 
@@ -145,16 +165,18 @@ sub _process_root {
 sub _process_directories {
     my ( $directory, $root ) = @_;
 
-    my @given = _paths( 'directory', $directory );
-    confess 'directory must not be an empty list' unless @given;
+    my @given = ref $directory eq 'ARRAY' ? @$directory : ($directory)
+        or confess 'directory must not be an empty list';
 
     my @directories;
+
     for my $given (@given) {
         my $path = path($given)->absolute($root);
         confess "directory '$given' does not exist ($path)"     if !$path->exists;
         confess "directory '$given' is not a directory ($path)" if !$path->is_dir;
         push @directories, $path->realpath;
     }
+
     return @directories;
 }
 
@@ -164,73 +186,43 @@ sub _process_exclude_paths {
     my ( $exclude_paths, $root ) = @_;
     return unless defined $exclude_paths;
 
-    my @paths = map { path($_)->absolute($root) } _paths( 'exclude_paths', $exclude_paths );
+    my @paths = map { path($_)->absolute($root) } @$exclude_paths;
     return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
 }
 
-# Extensions to search, as set; undef = all
-sub _process_include_exts {
-    my ($include_exts) = @_;
-    return unless defined $include_exts;
-    return _extension_set( 'include_exts', $include_exts );
+# Extension list as set, leading dots stripped; undef if not given
+sub _process_exts {
+    my ($exts) = @_;
+    return unless defined $exts;
+    return { map { $_ => 1 } map {/\A\.?(.*)\z/s} @$exts };
 }
 
-# Extensions to skip, as set; undef = none. Not with include_exts.
-sub _process_exclude_exts {
-    my ( $exclude_exts, $include_exts ) = @_;
-    return unless defined $exclude_exts;
-    confess 'give include_exts or exclude_exts, not both' if defined $include_exts;
-    return _extension_set( 'exclude_exts', $exclude_exts );
-}
-
-# Pattern as rule; undef if not given
-sub _process_pattern {
-    my ($pattern) = @_;
-    return                                    unless defined $pattern;
-    confess 'pattern must be a Regexp (qr//)' unless is_regexp($pattern);
-    return { name => "$pattern", pattern => _with_m($pattern) };
-}
-
-# Rules: pattern's rule, or each in rules arg. One or other, not both.
+# Rules: pattern first, as a rule, then rules arg. At least one.
 sub _process_rules {
-    my ( $rules, $pattern_rule ) = @_;
-    confess 'give pattern or rules, not both' if defined $pattern_rule && defined $rules;
-    return $pattern_rule                      if defined $pattern_rule;
-
-    confess 'pattern or rules is required'              unless defined $rules;
-    confess 'rules must be a non-empty array reference' unless ref $rules eq 'ARRAY' && @$rules;
-    return map { _rule( $rules->[$_], "rules->[$_]" ) } 0 .. $#$rules;
+    my ( $rules, $pattern ) = @_;
+    my @given = ( ( defined $pattern ? { pattern => $pattern } : () ), @{ $rules // [] } );
+    confess 'pattern or rules is required' unless @given;
+    return map { _rule($_) } @given;
 }
 
-# Test name: name arg, else from pattern or rule count
+# Test name: name arg, else rule's name if one rule, else rule count
 sub _process_name {
-    my %args = @_;
+    my ( $name, $rules ) = @_;
 
-    my $name    = delete $args{name};
-    my $pattern = delete $args{pattern};
-    my $rules   = delete $args{rules} // confess 'rules is required';
-
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
-
-    if ( defined $name ) {
-        confess 'name must be a string' unless _is_string($name);
-        return $name;
-    }
-    return defined $pattern ? "code audit: $pattern" : 'code audit: ' . @$rules . ' rules';
+    return $name if defined $name;
+    return @$rules == 1 ? "code audit: $rules->[0]{name}" : 'code audit: ' . @$rules . ' rules';
 }
 
-# One rule from rules arg, as { name, pattern (with /m) }; label for errors
+# One rule, as { name (default: pattern), pattern (with /m) }
 sub _rule {
-    my ( $given, $label ) = @_;
-    confess "$label must be a hash reference" unless ref $given eq 'HASH';
+    my ($given) = @_;
     my %rule = %$given;
 
     my $pattern = delete $rule{pattern};
     my $name    = delete $rule{name};
 
-    confess "$label has unrecognized keys: @{[ sort keys %rule ]}" if keys %rule;
-    confess "$label needs a pattern that is a Regexp (qr//)" unless is_regexp($pattern);
-    confess "$label name must be a string" if defined $name && !_is_string($name);
+    confess "rule has unrecognized keys: @{[ sort keys %rule ]}" if keys %rule;
+    confess 'rule pattern must be a Regexp (qr//)' unless is_regexp($pattern);
 
     return { name => $name // "$pattern", pattern => _with_m($pattern) };
 }
@@ -252,35 +244,6 @@ sub _with_m {
     return $with_m;
 }
 
-# Path or list of paths, as strings; each string or object that
-# stringifies. Label for errors.
-sub _paths {
-    my ( $label, $value ) = @_;
-    my @paths = ref $value eq 'ARRAY' ? @$value : ($value);
-    for my $path (@paths) {
-        confess "$label must be paths: strings, or objects that stringify"
-            if !defined $path || ( ref $path && !blessed $path );
-        confess "$label must not contain an empty path" if "$path" eq '';
-    }
-    return map {"$_"} @paths;
-}
-
-# Extension list as set, leading dots stripped; label for errors
-sub _extension_set {
-    my ( $label, $exts ) = @_;
-    confess "$label must be a non-empty array reference of extensions"
-        unless ref $exts eq 'ARRAY' && @$exts;
-
-    my %extensions;
-    for my $ext (@$exts) {
-        confess "$label must contain extension strings such as 'pm'"
-            unless _is_string($ext) && $ext =~ /\A\.?[^.\/\\]+\z/;
-        ( my $bare = $ext ) =~ s/\A\.//;
-        $extensions{$bare} = 1;
-    }
-    return \%extensions;
-}
-
 # Files to audit, sorted, no dups: under dirs, minus excluded paths,
 # filtered by extension
 sub _files_to_audit {
@@ -294,12 +257,14 @@ sub _files_to_audit {
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my %files;
+
     my $wanted = sub {
         my $path = path($File::Find::name);
         if ( $excluded_paths->{$path} ) {
             $File::Find::prune = 1 if $path->is_dir;
             return;
         }
+
         return unless $path->is_file;
 
         # No extension: matches no listed one
@@ -310,12 +275,13 @@ sub _files_to_audit {
 
         $files{$path} = $path;
     };
+
     File::Find::find( { no_chdir => 1, wanted => $wanted }, "$_" ) for @$directories;
 
     return map { $files{$_} } sort keys %files;
 }
 
-# Files matching a rule, with rule names; problem per unreadable file
+# Files matching a rule, with rule names. Unreadable file dies.
 sub _audit_files {
     my %args = @_;
 
@@ -325,57 +291,18 @@ sub _audit_files {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my ( @matches, @problems );
+    my @matches;
+
     for my $file (@$files) {
-        my $display = $root->subsumes($file) ? $file->relative($root) : $file;
-
-        my $text = eval { $file->slurp_raw };
-        if ( !defined $text ) {
-            push @problems, "cannot read $display: $@->{err}";
-            next;
-        }
-
+        my $text   = $file->slurp_raw;
         my @broken = map { $_->{name} } grep { $text =~ $_->{pattern} } @$rules;
-        push @matches, { display => $display, rules => \@broken } if @broken;
+        next unless @broken;
+
+        my $display = $root->subsumes($file) ? $file->relative($root) : $file;
+        push @matches, { display => $display, rules => \@broken };
     }
-    return ( \@matches, \@problems );
-}
 
-sub _diagnostics {
-    my %args = @_;
-
-    my $problems       = delete $args{problems}       // confess 'problems is required';
-    my $matches        = delete $args{matches}        // confess 'matches is required';
-    my $files_scanned  = delete $args{files_scanned}  // confess 'files_scanned is required';
-    my $directory      = delete $args{directory}      // confess 'directory is required';
-    my $single_pattern = delete $args{single_pattern} // confess 'single_pattern is required';
-    my $rules          = delete $args{rules}          // confess 'rules is required';
-
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
-
-    my @lines = map {"  $_"} @$problems;
-
-    if (@$matches) {
-        my $files = $files_scanned == 1 ? 'file' : 'files';
-        my $under = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
-        if ($single_pattern) {
-            push @lines, sprintf '  %d of %d %s under %s match %s:',
-                scalar @$matches, $files_scanned, $files, $under, $rules->[0]{pattern};
-            push @lines, map {"    $_->{display}"} @$matches;
-        } else {
-            my $count = @$rules;
-            push @lines, sprintf '  %d of %d %s under %s match 1 or more of %d %s:',
-                scalar @$matches, $files_scanned, $files, $under, $count,
-                $count == 1 ? 'rule' : 'rules';
-            push @lines, map { "    $_->{display}: " . join '; ', @{ $_->{rules} } } @$matches;
-        }
-    }
-    return join "\n", @lines;
-}
-
-sub _is_string {
-    my ($value) = @_;
-    return defined $value && !ref $value;
+    return @matches;
 }
 
 1;
@@ -476,36 +403,37 @@ with these extensions are searched.
 =item exclude_exts
 
 An array reference of extensions. Files with these extensions are skipped.
-Give C<include_exts> or C<exclude_exts>, not both; with neither, every file is
-searched. Binary files are not detected, so exclude them yourself.
+With neither C<include_exts> nor C<exclude_exts>, every file is searched.
+Binary files are not detected, so exclude them yourself.
 
 =item pattern
 
 A compiled regular expression (C<qr//>), matched against each file's whole
 text. C</m> is added if missing, so C<^> and C<$> match at line boundaries;
-other modifiers are kept.
+other modifiers are kept. A C<pattern> is a rule with only this pattern, put
+first in C<rules>.
 
 =item rules
 
 An array reference of rules, each a hash reference with a C<pattern> (a
 C<qr//>, given C</m> as above) and an optional C<name>, which defaults to the
 pattern. A file fails if any rule matches, and the output names the rules each
-file broke. Use it when one policy can be broken several ways. Give
-C<pattern> or C<rules>, not both.
+file broke. Use it when one policy can be broken several ways. At least one
+rule, or a C<pattern>, is required.
 
 =item name
 
-The test name. Defaults to C<code audit: E<lt>patternE<gt>>, or
-C<code audit: E<lt>nE<gt> rules>.
+The test name. Defaults to C<code audit: E<lt>rule nameE<gt>> for one rule,
+or C<code audit: E<lt>nE<gt> rules>.
 
 =back
 
 A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
 an unrecognized argument, a root that cannot be found or is not a directory, a
-C<directory> that is missing, does not exist or is not a directory, both
-C<include_exts> and C<exclude_exts>, both or neither of C<pattern> and C<rules>, a pattern that is
-not a C<qr//>, and a malformed C<rules> list.
+C<directory> that is missing, does not exist or is not a directory, no
+C<pattern> or C<rules>, a pattern that is not a C<qr//>, and a rule with an
+unrecognized key.
 
 =head2 ROOT_MARKERS
 
@@ -569,18 +497,18 @@ file relative to the root, followed by your C<or diag>:
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
     #   at t/code-audit.t line 17.
-    #   2 of 143 files under lib, bin match (?^m:...):
+    #   2 of 143 files under lib, bin match (?^:...):
     #     bin/nightly.pl
     #     lib/Worker/Pool.pm
 
-With C<rules>, each file is followed by the rules it broke:
+With more than one rule, each file is followed by the rules it broke:
 
     #   2 of 87 files under t match 1 or more of 2 rules:
     #     t/legacy.t: Path::Tiny->tempdir or ->tempfile; File::Temp
     #     t/lib/Helper.pm: File::Temp
 
-Line numbers are not reported; search the file for the pattern. An unreadable
-file also fails the test, with a diagnostic naming it.
+Line numbers are not reported; search the file for the pattern. A file that
+cannot be read makes the call die, naming the file.
 
 An audit with no files to search passes: the rule still holds, and will catch
 a file added later.

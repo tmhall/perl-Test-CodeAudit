@@ -1,11 +1,9 @@
 use strict;
 use warnings;
 
-use Test::More tests => 4;
+use Test::More tests => 3;
 
 use Carp qw(confess);
-use Errno qw(EACCES);
-use Path::Tiny ();
 use Test::Builder::Tester;
 
 use Test::CodeAudit;
@@ -73,7 +71,7 @@ subtest 'ok_code_audit(...) that fails prints not ok, where it was called, and w
             args => [ @repo, name => 'no File::Temp', pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_name => 'no File::Temp',
             expected_diag =>
-                [ "  2 of 3 files under lib match ${\ qr/File::Temp/m }:", map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm), ],
+                [ "  2 of 3 files under lib match ${\ qr/File::Temp/ }:", map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm), ],
         },
         {   test_name => 'rules name what each file broke',
             args      => [
@@ -98,26 +96,6 @@ subtest 'ok_code_audit(...) that fails prints not ok, where it was called, and w
     ok_code_audit_tap(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(...) with a problem prints it as a diagnostic' => sub {
-    my $unreadable_dir = Path::Tiny->tempdir;
-    my $unreadable     = $unreadable_dir->child('Secret.pm')->touch;
-    $unreadable->chmod(0000);
-    plan skip_all => 'an unreadable file stays readable here, as for root or on Windows' if -r $unreadable;
-
-    my $permission_denied = do { local $! = EACCES; "$!" };
-    my @cases             = (
-        {   test_name     => 'an unreadable file',
-            args          => [ root => $unreadable_dir, name => 'problem', pattern => qr/File::Temp/, directory => '.' ],
-            expected_name => 'problem',
-            expected_diag => ["  cannot read Secret.pm: $permission_denied"],
-        },
-    );
-
-    plan tests => 2 * @cases;
-
-    ok_code_audit_tap(%$_) for @cases;
-};
-
 subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level' => sub {
     plan tests => 1;
 
@@ -126,7 +104,7 @@ subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level' 
     test_out('not ok 1 - through a helper');
     test_fail(+1);
     ok_code_audit_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, directory => 'lib' );
-    test_diag( "  1 of 4 files under lib match ${\ qr/\$DB::single/m }:", '    lib/Dirty.pm' );
+    test_diag( "  1 of 4 files under lib match ${\ qr/\$DB::single/ }:", '    lib/Dirty.pm' );
     test_test('reports the line that called the helper');
 };
 
