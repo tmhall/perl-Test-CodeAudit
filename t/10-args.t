@@ -161,6 +161,18 @@ subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
             args               => [ @base, rules => [ { pattern => 'x' } ] ],
             expected_exception => qr/rule pattern must be a Regexp/,
         },
+        {   test_name          => 'except without pattern',
+            args               => [ @base, rules => [ { pattern => qr/x/ } ], except => qr/y/ ],
+            expected_exception => qr/except requires pattern/,
+        },
+        {   test_name          => 'string except',
+            args               => [ @base, pattern => qr/x/, except => 'y' ],
+            expected_exception => qr/rule except must be a Regexp/,
+        },
+        {   test_name          => 'rule with string except',
+            args               => [ @base, rules => [ { pattern => qr/x/, except => 'y' } ] ],
+            expected_exception => qr/rule except must be a Regexp/,
+        },
     );
 
     plan tests => 2 * @cases;

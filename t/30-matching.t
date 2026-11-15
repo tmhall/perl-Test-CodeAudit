@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 5;
+use Test::Tester tests => 6;
 
 use Carp qw(confess);
 use Test::More;
@@ -109,6 +109,39 @@ subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
         {   test_name      => 'a requirement written as lookaheads: scripts without warnings',
             args           => [ pattern => qr/\A (?= \#! .* perl ) (?! .* use \s+ warnings )/xs, directory => 'bin' ],
             expected_files => ['bin/tool.pl'],
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_matching(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(pattern => ?, except => ?, ...) and rules with except' => sub {
+    my @cases = (
+        {   test_name => 'a file matching pattern but not except breaks the rule',
+            args      => [ pattern => qr/File::Temp/, except => qr/\$DB::single/, directory => 'lib', include_exts => ['pm'] ],
+            expected_files => ['lib/Legacy/Old.pm'],
+        },
+        {   test_name      => 'a file matching both is excepted',
+            args           => [ pattern => qr/File::Temp/, except => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
+            expected_files => [],
+        },
+        {   test_name      => 'a file not matching pattern passes, whatever except matches',
+            args           => [ pattern => qr/never appears anywhere/, except => qr/strict/, directory => 'lib' ],
+            expected_files => [],
+        },
+        {   test_name      => 'except gets /m, so ^ matches at any line',
+            args           => [ pattern => qr/File::Temp/, except => qr/^sub debug/, directory => 'lib', include_exts => ['pm'] ],
+            expected_files => ['lib/Legacy/Old.pm'],
+        },
+        {   test_name => 'in rules, an except covers only its own rule',
+            args      => [
+                rules        => [ { pattern => qr/File::Temp/, except => qr/\$DB::single/ }, { pattern => qr/\$DB::single/ }, ],
+                directory    => 'lib',
+                include_exts => ['pm'],
+            ],
+            expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
         },
     );
 

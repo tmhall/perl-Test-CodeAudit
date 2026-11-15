@@ -45,6 +45,7 @@ sub ok_code_audit {
     my $include_exts  = delete $args{include_exts};
     my $exclude_exts  = delete $args{exclude_exts};
     my $pattern       = delete $args{pattern};
+    my $except        = delete $args{except};
     my $rules         = delete $args{rules};
     my $name          = delete $args{name};
 
@@ -59,6 +60,7 @@ sub ok_code_audit {
 
     my @rules = _process_rules(
         pattern       => $pattern,
+        except        => $except,
         rules         => $rules,
         is_test_named => defined $name,
     );
@@ -77,9 +79,21 @@ sub ok_code_audit {
         my @found;
 
         for my $file (@files) {
-            my $text           = $file->slurp_raw;
-            my @matching_rules = grep { $text =~ $_->{pattern} } @rules
-                or next;
+            my $text = $file->slurp_raw;
+
+            # Broken: pattern matches, and except, if any, doesn't
+            my @matching_rules;
+
+            for my $rule (@rules) {
+                my $matches_pattern = $text                    =~ $rule->{pattern};
+                my $matches_except  = $rule->{except} && $text =~ $rule->{except};
+
+                if ( $matches_pattern && !$matches_except ) {
+                    push @matching_rules, $rule;
+                }
+            }
+
+            next if !@matching_rules;
 
             push @found, {    #
                 file  => $file,
@@ -255,19 +269,26 @@ sub _process_exts {
     return \%is_ext;
 }
 
-# Rules: pattern first, as a rule, then rules arg. At least one.
-# Unnamed rule named for its pattern, unless test named: pattern may hold
-# a secret, so then "the pattern", or "rule N" among several.
+# Rules: pattern (with except) first, as a rule, then rules arg. At least
+# one. Unnamed rule named for its pattern, unless test named: pattern may
+# hold a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
     my %args = @_;
 
     my $given_pattern = delete $args{pattern};
+    my $given_except  = delete $args{except};
     my $given_rules   = delete $args{rules};
     my $is_test_named = delete $args{is_test_named};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my @given = ( ( defined $given_pattern ? { pattern => $given_pattern } : () ), @{ $given_rules // [] } )
+    # Top-level except belongs to top-level pattern; alone, it would be ignored
+    if ( defined $given_except && !defined $given_pattern ) {
+        confess 'except requires pattern';
+    }
+
+    my @given
+        = ( ( defined $given_pattern ? { pattern => $given_pattern, except => $given_except } : () ), @{ $given_rules // [] }, )
         or confess 'pattern or rules is required';
 
     my @rules;
@@ -276,10 +297,15 @@ sub _process_rules {
         my %given_rule = %{ $given[$i] };
         my $name       = delete $given_rule{name};
         my $pattern    = delete $given_rule{pattern};
+        my $except     = delete $given_rule{except};
 
         confess "rule has unrecognized keys: @{[ sort keys %given_rule ]}" if keys %given_rule;
 
         confess 'rule pattern must be a Regexp (qr//)' if !is_regexp($pattern);
+
+        if ( defined $except && !is_regexp($except) ) {
+            confess 'rule except must be a Regexp (qr//)';
+        }
 
         $name
             //= !$is_test_named ? "$pattern"
@@ -289,6 +315,7 @@ sub _process_rules {
         my %rule = (
             name    => $name,
             pattern => _with_m($pattern),
+            except  => ( defined $except ? _with_m($except) : undef ),
         );
 
         push @rules, \%rule;
@@ -434,10 +461,10 @@ It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
 text must not appear here". It does not parse Perl, needs only core modules and
 L<Path::Tiny>, and runs on Perl 5.10 and later.
 
-Because a pattern sees the whole file, one regex can express a ban, a ban with
-an opt-out comment (a negative lookahead), or a requirement: a pattern that
-matches files I<missing> something, such as
-C<\A(?=#!.*perl)(?!.*use\s+strict)> with C</s>.
+Because a pattern sees the whole file, one regex can express a ban, or a ban
+with an opt-out comment on the same line (a negative lookahead). An
+L<except|/except> pattern adds the "has this but lacks that" checks, such as a
+script without C<use strict>, and opt-outs that cover the whole file.
 
 =head1 FUNCTIONS
 
@@ -501,17 +528,42 @@ Binary files are not detected, so exclude them yourself.
 
 A compiled regular expression (C<qr//>), matched against each file's whole
 text. C</m> is added if missing, so C<^> and C<$> match at line boundaries;
-other modifiers are kept. A C<pattern> is a rule with only this pattern, put
-first in C<rules>.
+other modifiers are kept. A C<pattern> is a rule with only this pattern, and
+C<except> if given, put first in C<rules>.
+
+=item except
+
+A C<qr//>, given C</m> like C<pattern>, that excuses a file the pattern
+matches: a file breaks the rule only when C<pattern> matches and C<except>
+does not. Both see the whole file, so an exception covers the whole file for
+that rule. It requires C<pattern>; for rules, give each its own C<except>.
+
+Use it for "has this but lacks that":
+
+    ok_code_audit(
+        name      => 'files that call Error load it',
+        pattern   => qr/^\s*(?:Error|SysError)\b/,
+        except    => qr/^use Error\b/,
+        directory => 'lib',
+    );
+
+and for an opt-out comment that covers the file:
+
+    ok_code_audit(
+        name      => 'use JSON, not JSON::PP',
+        pattern   => qr/\bJSON::PP\b/,
+        except    => qr/# code audit exception for JSON::PP/,
+        directory => 'lib',
+    );
 
 =item rules
 
 An array reference of rules, each a hash reference with a C<pattern> (a
-C<qr//>, given C</m> as above) and an optional C<name>. An unnamed rule is
-shown as its pattern, or by number when the test has a C<name>; see
-L</OUTPUT>. A file fails if any rule matches, and the output names the rules each
-file broke. Use it when one policy can be broken several ways. At least one
-rule, or a C<pattern>, is required.
+C<qr//>, given C</m> as above), an optional C<except> (as above) and an
+optional C<name>. An unnamed rule is shown as its pattern, or by number when
+the test has a C<name>; see L</OUTPUT>. A file fails if it breaks any rule,
+and the output names the rules each file broke. Use it when one policy can be
+broken several ways. At least one rule, or a C<pattern>, is required.
 
 =item name
 
@@ -525,7 +577,8 @@ A mistake in the arguments is a bug in the test file, so the call dies
 an unrecognized argument, a root that cannot be found or is not a directory, a
 C<directory> that is missing, does not exist or is not a directory, an
 C<exclude_paths> entry that does not exist, no C<pattern> or C<rules>, a
-pattern that is not a C<qr//>, and a rule with an unrecognized key.
+pattern or C<except> that is not a C<qr//>, C<except> without C<pattern>, and
+a rule with an unrecognized key.
 
 =head2 ROOT_MARKERS
 
