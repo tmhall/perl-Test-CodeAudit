@@ -1,0 +1,60 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      # Every Perl reports, so one failure doesn't hide another
+      fail-fast: false
+      matrix:
+        # MIN_PERL_VERSION in Makefile.PL, then every stable release
+        perl:
+          - '5.10'
+          - '5.12'
+          - '5.14'
+          - '5.16'
+          - '5.18'
+          - '5.20'
+          - '5.22'
+          - '5.24'
+          - '5.26'
+          - '5.28'
+          - '5.30'
+          - '5.32'
+          - '5.34'
+          - '5.36'
+          - '5.38'
+          - '5.40'
+          - 'latest'
+    name: perl ${{ matrix.perl }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl }}
+
+      - name: Install the prerequisites from Makefile.PL
+        run: cpanm --notest --installdeps .
+
+      # Failures show their diagnostics; a passing run writes nothing to stderr
+      - name: Run the tests
+        run: |
+          status=0
+          prove -l t xt 2> stderr.txt || status=$?
+          cat stderr.txt >&2
+          if [ "$status" -ne 0 ]; then
+              exit "$status"
+          fi
+          if [ -s stderr.txt ]; then
+              echo "::error::the tests passed but wrote to stderr"
+              exit 1
+          fi
