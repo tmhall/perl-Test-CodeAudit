@@ -45,7 +45,7 @@ sub ok_code_audit {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $calling_file   = _calling_file();
+    my $calling_file   = _file_calling_ok_code_audit();
     my $root           = _process_root( $given_root, $calling_file );
     my @directories    = _process_directories( $directory, $root );
     my %excluded_paths = _process_exclude_paths( $exclude_paths, $root, $calling_file );
@@ -128,11 +128,20 @@ sub ok_code_audit {
 
 # File that called ok_code_audit, per $Test::Builder::Level: wrapper raises
 # level, gets its caller. Capped at outermost caller. Undef if not a file,
-# as in string eval. Called directly from ok_code_audit.
-sub _calling_file {
-    my $level = $Test::Builder::Level || 1;
+# as in string eval. Finds ok_code_audit's frame on the stack, so works
+# from any helper depth inside it.
+sub _file_calling_ok_code_audit {
+    my $audit_sub = __PACKAGE__ . '::ok_code_audit';
 
-    while ( $level > 1 && !caller $level ) {
+    my $audit_frame = 0;
+    while ( caller($audit_frame) && ( caller $audit_frame )[3] ne $audit_sub ) {
+        $audit_frame++;
+    }
+    confess "_file_calling_ok_code_audit must be called from within $audit_sub" unless caller $audit_frame;
+
+    my $level = $audit_frame + ( $Test::Builder::Level || 1 ) - 1;
+
+    while ( $level > $audit_frame && !caller $level ) {
         $level--;
     }
 
