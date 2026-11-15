@@ -61,38 +61,46 @@ sub ok_code_audit {
 
         my $wanted = sub {
             my $path = path($File::Find::name);
+
             if ( $excluded_paths{$path} ) {
-                $File::Find::prune = 1 if $path->is_dir;
+                if ( $path->is_dir ) {
+                    $File::Find::prune = 1;
+                }
                 return;
             }
 
-            return unless $path->is_file;
+            return if !$path->is_file;
 
             # No extension: matches no listed one
             my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
             $ext //= '';
+
             return if $included_exts && !$included_exts->{$ext};
             return if $excluded_exts && $excluded_exts->{$ext};
 
             $found{$path} = $path;
         };
 
-        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$_" ) for @directories;
+        for my $dir (@directories) {
+            File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
+        }
 
         map { $found{$_} } sort keys %found;
     };
 
-    # Files matching a rule, with rule names. Unreadable file dies.
+    # Files matching a rule, with the rules they match. Unreadable file dies.
     my @matches = do {
         my @found;
 
         for my $file (@files) {
-            my $text   = $file->slurp_raw;
-            my @broken = map { $_->{name} } grep { $text =~ $_->{pattern} } @rules;
-            next unless @broken;
+            my $text           = $file->slurp_raw;
+            my @matching_rules = grep { $text =~ $_->{pattern} } @rules
+                or next;
 
-            my $display = $root->subsumes($file) ? $file->relative($root) : $file;
-            push @found, { display => $display, rules => \@broken };
+            push @found, {    #
+                file  => $file,
+                rules => \@matching_rules,
+            };
         }
 
         @found;
@@ -103,18 +111,26 @@ sub ok_code_audit {
     my $tb = Test::Builder->new;
     my $ok = $tb->ok( !@matches, $test_name );
 
-    # Failed: how many files matched what, then each file, with the rules it
-    # broke when more than one rule
+    # Failed: how many files matched what, then each file relative to root,
+    # with the rules it broke when more than one rule
     if ( !$ok ) {
-        my ( $matching, @listed );
+        my @listed;
 
-        if ( @rules == 1 ) {
-            $matching = $rules[0]{name};
-            @listed   = map { $_->{display} } @matches;
-        } else {
-            $matching = '1 or more of ' . @rules . ' rules';
-            @listed   = map { "$_->{display}: " . join '; ', @{ $_->{rules} } } @matches;
+        for my $match (@matches) {
+            my $file      = $match->{file};
+            my $file_name = $root->subsumes($file) ? $file->relative($root) : $file;
+
+            if ( @rules == 1 ) {
+                push @listed, $file_name;
+            } else {
+                push @listed, "$file_name: " . join '; ', map { $_->{name} } @{ $match->{rules} };
+            }
         }
+
+        my $matching
+            = @rules == 1
+            ? $rules[0]{name}
+            : '1 or more of ' . @rules . ' rules';
 
         my $files  = @files == 1 ? 'file' : 'files';
         my $under  = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
@@ -131,21 +147,24 @@ sub ok_code_audit {
 # as in string eval. Finds ok_code_audit's frame on the stack, so works
 # from any helper depth inside it.
 sub _file_calling_ok_code_audit {
-    my $audit_sub = __PACKAGE__ . '::ok_code_audit';
+    my $ok_code_audit_sub = __PACKAGE__ . '::ok_code_audit';
 
-    my $audit_frame = 0;
-    while ( caller($audit_frame) && ( caller $audit_frame )[3] ne $audit_sub ) {
-        $audit_frame++;
-    }
-    confess "_file_calling_ok_code_audit must be called from within $audit_sub" unless caller $audit_frame;
+    my @caller;
+    my $ok_code_audit_frame = 0;
+    while (1) {
+        @caller = caller($ok_code_audit_frame)
+            or confess "_file_calling_ok_code_audit must be called from within $ok_code_audit_sub";
 
-    my $level = $audit_frame + ( $Test::Builder::Level || 1 ) - 1;
-
-    while ( $level > $audit_frame && !caller $level ) {
-        $level--;
+        last if $caller[3] eq $ok_code_audit_sub;
+        $ok_code_audit_frame++;
     }
 
-    my $file = path( ( caller $level )[1] )->absolute($CWD_AT_START);
+    for my $builder_frames ( reverse( 0 .. ( $Test::Builder::Level || 1 ) - 1 ) ) {
+        last if @caller = caller( $ok_code_audit_frame + $builder_frames );
+    }
+
+    my $file = path( $caller[1] )->absolute($CWD_AT_START);
+
     return $file->is_file ? $file : undef;
 }
 
@@ -170,6 +189,7 @@ sub _process_root {
         if ($root) {
             # Relative root: resolve against calling file's dir
             $root = $caller_dir->child($root);
+
         } else {
             # Find repo root in or above calling file's dir
             my @caller_dir_to_rootdir = ($caller_dir);
@@ -187,8 +207,7 @@ sub _process_root {
             }
 
             my %test_dirs = map { $_ => 1 } TEST_DIRS();
-            my ($outermost_test_dir) = grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
-            push @candidates, $outermost_test_dir->parent if defined $outermost_test_dir;
+            push @candidates, map { $_->parent } grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
 
             $root = $candidates[0]
                 // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
@@ -228,76 +247,95 @@ sub _process_directories {
 sub _process_exclude_paths {
     my ( $exclude_paths, $root, $calling_file ) = @_;
 
-    my @paths = ( ( map { path($_)->absolute($root) } @{ $exclude_paths // [] } ), $calling_file // () );
+    my @paths = map { path($_)->absolute($root) } @{ $exclude_paths // [] };
+
+    # TODO: Add logic to confess if an exclude_path does not exist.
+
+    push @paths, $calling_file // ();
+
     return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
 }
 
 # Extension list as set, leading dots stripped; undef if not given
 sub _process_exts {
     my ($exts) = @_;
-    return unless defined $exts;
-    return { map { $_ => 1 } map {/\A\.?(.*)\z/s} @$exts };
+
+    return if !defined $exts;
+
+    my %is_ext = map { $_ => 1 } map {/\A\.?(.*)\z/s} @$exts;
+    return \%is_ext;
 }
 
 # Rules: pattern first, as a rule, then rules arg. At least one.
 # Unnamed rule named for its pattern, unless test named: pattern may hold
 # a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
-    my ( $rules, $pattern, $test_named ) = @_;
-    my @given = ( ( defined $pattern ? { pattern => $pattern } : () ), @{ $rules // [] } );
-    confess 'pattern or rules is required' unless @given;
+    my ( $rules, $pattern_arg, $test_named ) = @_;
+
+    my @given = ( ( defined $pattern_arg ? { pattern => $pattern_arg } : () ), @{ $rules // [] } )
+        or confess 'pattern or rules is required';
 
     my @rules;
 
     for my $i ( 0 .. $#given ) {
-        my $default_name
-            = !$test_named ? undef
-            : @given == 1  ? 'the pattern'
-            :                'rule ' . ( $i + 1 );
-        push @rules, _rule( $given[$i], $default_name );
+        my %given_rule = %{ $given[$i] };
+        my $name       = delete $given_rule{name};
+        my $pattern    = delete $given_rule{pattern};
+
+        confess "rule has unrecognized keys: @{[ sort keys %given_rule ]}" if keys %given_rule;
+
+        confess 'rule pattern must be a Regexp (qr//)' if !is_regexp($pattern);
+
+        $name
+            //= !$test_named ? "$pattern"
+            : @given == 1    ? 'the pattern'
+            :                  'rule ' . ( $i + 1 );
+
+        my %rule = (
+            name    => $name,
+            pattern => _with_m($pattern),
+        );
+
+        push @rules, \%rule;
     }
 
     return @rules;
+}
+
+# Add /m unless present; keep other modifiers
+sub _with_m {
+    my ($re) = @_;
+
+    my ( $pattern, $modifiers ) = regexp_pattern($re);
+
+    if ( $modifiers =~ /m/ ) {
+        return $re;    # Nothing to do
+    }
+
+    confess "unexpected modifiers '$modifiers' on $re"
+        if $modifiers !~ /\A[a-z]*\z/;
+
+    ## no critic (BuiltinFunctions::ProhibitStringyEval)
+    # $pattern interpolated as variable, not code; only checked modifier
+    # letters enter source
+    my $re_with_m = eval "qr/\$pattern/${modifiers}m";
+    ## use critic
+
+    confess "could not add /m to $re: $@" if !$re_with_m;
+
+    return $re_with_m;
 }
 
 # Test name: name arg, else rule's name if one rule, else rule count
 sub _process_name {
     my ( $name, $rules ) = @_;
 
-    return $name if defined $name;
-    return @$rules == 1 ? "code audit: $rules->[0]{name}" : 'code audit: ' . @$rules . ' rules';
-}
+    $name
+        //= @$rules == 1
+        ? "ok_code_audit: $rules->[0]{name}"
+        : 'ok_code_audit: ' . @$rules . ' rules';
 
-# One rule, as { name (default: default_name, else pattern), pattern
-# (with /m) }
-sub _rule {
-    my ( $given, $default_name ) = @_;
-    my %rule = %$given;
-
-    my $pattern = delete $rule{pattern};
-    my $name    = delete $rule{name};
-
-    confess "rule has unrecognized keys: @{[ sort keys %rule ]}" if keys %rule;
-    confess 'rule pattern must be a Regexp (qr//)' unless is_regexp($pattern);
-
-    return { name => $name // $default_name // "$pattern", pattern => _with_m($pattern) };
-}
-
-# Add /m unless present; keep other modifiers
-sub _with_m {
-    my ($re) = @_;
-    my ( $pattern, $modifiers ) = regexp_pattern($re);
-    return $re if $modifiers =~ /m/;
-    confess "unexpected modifiers '$modifiers' on $re"
-        unless $modifiers =~ /\A[a-z]*\z/;
-
-    ## no critic (BuiltinFunctions::ProhibitStringyEval)
-    # $pattern interpolated as variable, not code; only checked modifier
-    # letters enter source
-    my $with_m = eval "qr/\$pattern/${modifiers}m";
-    ## use critic
-    confess "could not add /m to $re: $@" unless defined $with_m;
-    return $with_m;
+    return $name;
 }
 
 1;
@@ -421,8 +459,8 @@ rule, or a C<pattern>, is required.
 
 =item name
 
-The test name. Defaults to C<code audit: E<lt>rule nameE<gt>> for one rule,
-or C<code audit: E<lt>nE<gt> rules>.
+The test name. Defaults to C<ok_code_audit: E<lt>rule nameE<gt>> for one
+rule, or C<ok_code_audit: E<lt>nE<gt> rules>.
 
 =back
 
