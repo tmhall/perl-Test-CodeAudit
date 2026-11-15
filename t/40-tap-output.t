@@ -10,14 +10,13 @@ use Test::Builder::Tester;
 
 use Test::CodeAudit;
 
-# The exact TAP that ok_code_audit prints, and what it returns.
+# Exact TAP ok_code_audit prints, and what it returns.
 
 my @repo = ( root => 'fixtures/repo' );
 
-# Calls ok_code_audit with args and checks the TAP it prints: "ok" named
-# expected_name when expected_diag is empty or not given, else "not ok",
-# the failure's file and line, and expected_diag's lines. Then checks that
-# it returns true if it passed, false if not.
+# Call ok_code_audit with args, check TAP: "ok - expected_name" if no
+# expected_diag, else "not ok", failure file and line, expected_diag lines.
+# Then returns true if passed, false if not.
 sub ok_code_audit_tap {
     my %args = @_;
 
@@ -30,8 +29,7 @@ sub ok_code_audit_tap {
 
     my $fails = @$expected_diag > 0;
 
-    # The call stays on the line after test_fail, which names it as where
-    # the failure is reported
+    # Call must stay on line after test_fail(+1), the reported failure line
     test_out( ( $fails ? 'not ok' : 'ok' ) . " 1 - $expected_name" );
     test_fail(+1) if $fails;
     my $returned = ok_code_audit(@$args);
@@ -123,8 +121,8 @@ subtest 'ok_code_audit(...) with a problem prints it as a diagnostic' => sub {
 subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level' => sub {
     plan tests => 1;
 
-    # The failure is reported at this file's line that called the helper,
-    # not inside the helper, and the relative root resolves from this file
+    # Failure reported at line calling helper, not inside it; relative root
+    # resolves from this file
     test_out('not ok 1 - through a helper');
     test_fail(+1);
     ok_code_audit_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, directory => 'lib' );
@@ -132,9 +130,8 @@ subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level' 
     test_test('reports the line that called the helper');
 };
 
-# A custom tester, as a test suite might write one: it passes its arguments
-# to ok_code_audit and raises $Test::Builder::Level, so failures are
-# reported at its caller
+# Custom tester, as a suite might write: raises $Test::Builder::Level, so
+# failures reported at its caller
 sub ok_code_audit_with_raised_level {
     my @args = @_;
     local $Test::Builder::Level = $Test::Builder::Level + 1;

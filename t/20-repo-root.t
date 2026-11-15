@@ -9,17 +9,15 @@ use Test::Script;
 
 use Test::CodeAudit ();
 
-# The expected messages are long literals, clearer without /x
+# Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting RegularExpressions::ProhibitComplexRegexes)
 
-# Where relative directories are resolved from. Each case lays out a
-# repository in a temporary directory, writes a test script into it that
-# makes one ok_code_audit call, and runs it, so the root is found from a real
-# calling file. A case shows the root it expects with a probe file in that
-# root's lib/, which the audit must list, relative to the root.
+# Where relative dirs resolve from. Each case lays out a repo in a temp dir,
+# writes and runs a test script there, so root found from real calling file.
+# Expected root shown by probe file in its lib/, listed relative to root.
 
-# The temporary directory is removed when $temp goes out of scope; the cases
-# use its real path, which the root found from a calling file always is
+# Temp dir removed when $temp goes out of scope. Cases use its real path,
+# as root found from calling file always is.
 my $temp     = Path::Tiny->tempdir;
 my $temp_dir = $temp->realpath;
 
@@ -42,16 +40,13 @@ sub write_file_in_temp_dir {
     return;
 }
 
-# Each probe file has its own name, so a probe left by an earlier case under
-# another root can't stand in for this case's
+# Unique probe names: earlier case's probe can't stand in for this one's
 my $probe_count = 0;
 
-# Lays out tree, writes a test script at script that calls ok_code_audit with
-# args, and runs it. The audit's pattern matches only probe files. With
-# expected_root, a directory under the temporary directory, writes a probe
-# file in its lib/ and checks that the audit fails listing it relative to that
-# root. With expected_exception, checks that the call dies with a message
-# matching it.
+# Lay out tree, write script calling ok_code_audit with args, run it. Pattern
+# matches only probe files. expected_root (dir under temp dir): probe in its
+# lib/, audit fails listing it relative to root. expected_exception: dies,
+# message matches.
 sub ok_code_audit_root_detection {
     my %args = @_;
 
@@ -71,12 +66,11 @@ sub ok_code_audit_root_detection {
     my $probe = 'lib/probe' . ++$probe_count . '.pm';
     write_file_in_temp_dir( "$expected_root/$probe", 'probe' ) if defined $expected_root;
 
-    # A string eval has no calling file
+    # String eval: no calling file
     my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
     $call = "eval q{ $call; 1 } or die \$@" if $string_eval;
 
-    # A die exits with \$! as its status, which varies, so the script reports
-    # the exception itself and exits with 255
+    # die exits with \$!, which varies, so script prints exception, exits 255
     write_file_in_temp_dir( $script, <<"END_SCRIPT" );
 use strict;
 use warnings;
@@ -85,8 +79,8 @@ use Test::CodeAudit;
 eval { $call; 1 } or do { print STDERR \$@; exit 255 };
 END_SCRIPT
 
-    # Test::Script wants the path relative to the current directory, with
-    # forward slashes, as Path::Tiny writes it
+    # Test::Script wants path relative to cwd, forward slashes, as Path::Tiny
+    # writes it
     my $script_path = path_in_temp_dir($script)->relative->stringify;
 
     local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
@@ -250,11 +244,9 @@ subtest 'ok_code_audit(...) dies when no root can be found' => sub {
     ok_code_audit_root_detection(%$_) for @cases;
 };
 
-# Why these tests can't run with the temporary directory at $temp_dir_to_check, or
-# undef if they can. The cases lay out their own repositories inside it, so
-# anything outside it that looks like a root would change the answers: a root
-# marker in it or any directory above it, or a test directory anywhere in its
-# path.
+# Why tests can't run in $temp_dir_to_check, or undef if they can. Root-like
+# things outside it change answers: root marker in it or above, or test dir
+# anywhere in its path.
 sub skip_reason_for_temp_dir {
     my ($temp_dir_to_check) = @_;
 

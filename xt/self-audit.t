@@ -5,7 +5,7 @@ use Test::More tests => 5;
 
 use Test::CodeAudit;
 
-# The distribution audits its own code
+# Dist audits own code
 
 ok_code_audit(
     name      => 'no debugger breakpoints in lib/',

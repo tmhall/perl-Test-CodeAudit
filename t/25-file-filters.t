@@ -10,24 +10,21 @@ use Test::More;
 
 use Test::CodeAudit;
 
-# Which files an audit searches: directories, extensions and exclusions.
+# Which files audit searches: dirs, extensions, exclusions.
 #
 # Fixture tree, t/fixtures/repo:
 #   bin/README  bin/tool.pl  docs/guide.md
 #   lib/Clean.pm  lib/Dirty.pm  lib/Legacy/Old.pm  lib/Notes.txt
 #
-# Every file but docs/guide.md and lib/Clean.pm mentions File::Temp, so the
-# files a failing audit lists are the files it searched, less those two. An
-# audit that searches none of those files passes.
+# All but docs/guide.md and lib/Clean.pm mention File::Temp: failing audit
+# lists files searched, minus those two. Searching none of them passes.
 
 my $fixture_repo = path($FindBin::Bin)->child('fixtures/repo')->realpath;
 my $file_temp    = qr/File::Temp/;
 
-# Calls ok_code_audit over the fixture tree with args, looking for
-# File::Temp. With expected_diag, checks that it fails with those
-# diagnostics exactly; with expected_files, checks the files they list,
-# written with / and compared in the platform's form, and that it fails, or
-# passes if there are none.
+# Call ok_code_audit on fixture tree with args, looking for File::Temp.
+# expected_diag: fails with exactly that diag. expected_files: lists those
+# files; fails, or passes if none.
 sub ok_code_audit_file_filters {
     my %args = @_;
 

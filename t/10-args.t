@@ -9,19 +9,17 @@ use Test::More;
 
 use Test::CodeAudit;
 
-# The error messages are long literals, clearer without /x
+# Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting)
 
-# A mistake in the arguments is a bug in the test file, so ok_code_audit dies
-# instead of recording a result; valid arguments record one. Each group of
-# cases below is one subtest, with two tests per case: whether the call dies,
-# and either the message or the results it recorded.
+# Bad args: bug in test file, so ok_code_audit dies, records nothing. Valid
+# args record one result. Two tests per case: dies or not, then message or
+# result count.
 
 my @base = ( directory => 'fixtures/repo/lib', root => '.' );
 
-# Calls ok_code_audit with args. With expected_exception, checks that it dies
-# with a message matching it; with expected_results_count, checks that it
-# lives and records that many results.
+# Call ok_code_audit with args. expected_exception: dies, message matches.
+# expected_results_count: lives, records that many results.
 sub ok_code_audit_args_validation {
     my %args = @_;
 
@@ -45,8 +43,8 @@ sub ok_code_audit_args_validation {
     if ( defined $expected_exception ) {
         ok( !$lived, "$test_name: dies" );
 
-        # Only the message: the stack trace after it repeats every caller's
-        # arguments, expected_exception among them, so it would always match
+        # First line only: stack trace repeats callers' args, including
+        # expected_exception, so would always match
         my ($message) = split /\n/, $@;
         like( $message, $expected_exception, "$test_name: says why" );
     } else {

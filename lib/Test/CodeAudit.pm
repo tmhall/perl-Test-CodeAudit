@@ -8,25 +8,23 @@ use re qw(is_regexp regexp_pattern);
 our $VERSION = '0.01';
 
 BEGIN {
-    # A test module exports its assertion by default, as Test::More does
+    # Export assertion by default, like Test::More
     our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
 }
 
-use Exporter 5.57 qw(import);           # first, so a module loaded below can import from this one
+use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
 use Carp qw(confess);
 use File::Find ();
 use Path::Tiny qw(path);
 use Scalar::Util qw(blessed);
 use Test::Builder;
 
-# The directory the process started in. Caller file names are recorded at
-# compile time relative to it, so they still resolve after a test changes
-# directory.
+# Start dir. Caller file names recorded relative to it at compile time,
+# so still resolve after test chdirs.
 my $CWD_AT_START = Path::Tiny->cwd;
 
-# What marks a repository root, in priority order, and the test directories
-# whose parent is the root when there is no marker. Public so tests and tools
-# can use the same lists, but not exported.
+# Root markers, in priority order, and test dirs whose parent is root when
+# no marker. Public for tests and tools; not exported.
 sub ROOT_MARKERS {
     my @vcs_markers = qw(.git);
     my @build_files = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
@@ -65,8 +63,8 @@ sub ok_code_audit {
     );
     my ( $matches, $problems ) = _audit_files( files => \@files, rules => \@rules, root => $root );
 
-    # Called directly by the test, like Test::More's ok(), so the default
-    # $Test::Builder::Level reports the caller's file and line
+    # Called directly by test, like ok(): default Level reports caller's
+    # file and line
     my $tb = Test::Builder->new;
     my $ok = $tb->ok( !@$problems && !@$matches, $test_name );
     if ( !$ok ) {
@@ -84,14 +82,12 @@ sub ok_code_audit {
     return $ok;
 }
 
-# The root that relative paths resolve against, as a real path: the root
-# argument, else TEST_CODEAUDIT_ROOT, else the repository root found above the
-# calling file. A relative root resolves against the calling file's
-# directory.
+# Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
+# calling file. Relative root resolves against calling file's dir.
 sub _process_root {
     my ($given_root) = @_;
 
-    # An empty root counts as none, so TEST_CODEAUDIT_ROOT= unsets it
+    # Empty root = none, so TEST_CODEAUDIT_ROOT= unsets it
     my $given = $given_root // $ENV{TEST_CODEAUDIT_ROOT} // '';
     my $root  = length $given ? path($given) : undef;
 
@@ -106,7 +102,7 @@ sub _process_root {
             path( ( caller $level )[1] )->absolute($CWD_AT_START);
         };
 
-        # Not a file in a string eval
+        # Not a file in string eval
         if ( !$caller_file->is_file ) {
             confess $root
                 ? "cannot resolve root '$root': the calling file is unknown, so give an absolute root"
@@ -116,10 +112,10 @@ sub _process_root {
         my $caller_dir = $caller_file->parent->realpath;
 
         if ($root) {
-            # A relative root, so resolve it against the calling file's directory
+            # Relative root: resolve against calling file's dir
             $root = $caller_dir->child($root);
         } else {
-            # Find the repository root in or above the calling file's directory
+            # Find repo root in or above calling file's dir
             my @caller_dir_to_rootdir = ($caller_dir);
             while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
                 push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
@@ -144,9 +140,8 @@ sub _process_root {
     return $root->realpath;
 }
 
-# The directories to search, as real paths: each path in the directory
-# argument, relative to the root or absolute. A path that does not exist, or
-# is not a directory, is a bug in the test file.
+# Dirs to search, as real paths, relative to root or absolute. Missing or
+# not a dir: bug in test file, so die.
 sub _process_directories {
     my ( $directory, $root ) = @_;
 
@@ -163,9 +158,8 @@ sub _process_directories {
     return @directories;
 }
 
-# The paths to skip, as a set of real paths: each path in the exclude_paths
-# argument, relative to the root or absolute. None when it is not given. A
-# path that does not exist is kept as it is; it never matches a file.
+# Paths to skip, as set of real paths, relative to root or absolute.
+# Missing path kept as is; never matches.
 sub _process_exclude_paths {
     my ( $exclude_paths, $root ) = @_;
     return unless defined $exclude_paths;
@@ -174,15 +168,14 @@ sub _process_exclude_paths {
     return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
 }
 
-# The extensions to search, as a set, or undef to search every extension
+# Extensions to search, as set; undef = all
 sub _process_include_exts {
     my ($include_exts) = @_;
     return unless defined $include_exts;
     return _extension_set( 'include_exts', $include_exts );
 }
 
-# The extensions to skip, as a set, or undef to skip none. They are an
-# alternative to include_exts, so not both.
+# Extensions to skip, as set; undef = none. Not with include_exts.
 sub _process_exclude_exts {
     my ( $exclude_exts, $include_exts ) = @_;
     return unless defined $exclude_exts;
@@ -190,7 +183,7 @@ sub _process_exclude_exts {
     return _extension_set( 'exclude_exts', $exclude_exts );
 }
 
-# The pattern argument as a rule, or undef when it is not given
+# Pattern as rule; undef if not given
 sub _process_pattern {
     my ($pattern) = @_;
     return                                    unless defined $pattern;
@@ -198,8 +191,7 @@ sub _process_pattern {
     return { name => "$pattern", pattern => _with_m($pattern) };
 }
 
-# The rules to audit with: the pattern's rule, or each rule in the rules
-# argument. They are alternatives, so one or the other.
+# Rules: pattern's rule, or each in rules arg. One or other, not both.
 sub _process_rules {
     my ( $rules, $pattern_rule ) = @_;
     confess 'give pattern or rules, not both' if defined $pattern_rule && defined $rules;
@@ -210,8 +202,7 @@ sub _process_rules {
     return map { _rule( $rules->[$_], "rules->[$_]" ) } 0 .. $#$rules;
 }
 
-# The test name: the name argument, or one made from the pattern or the
-# number of rules
+# Test name: name arg, else from pattern or rule count
 sub _process_name {
     my %args = @_;
 
@@ -228,8 +219,7 @@ sub _process_name {
     return defined $pattern ? "code audit: $pattern" : 'code audit: ' . @$rules . ' rules';
 }
 
-# One rule from the rules argument, labelled for error messages, as
-# { name, pattern (with /m) }
+# One rule from rules arg, as { name, pattern (with /m) }; label for errors
 sub _rule {
     my ( $given, $label ) = @_;
     confess "$label must be a hash reference" unless ref $given eq 'HASH';
@@ -245,7 +235,7 @@ sub _rule {
     return { name => $name // "$pattern", pattern => _with_m($pattern) };
 }
 
-# Adds /m to a pattern unless it already has it, keeping its other modifiers
+# Add /m unless present; keep other modifiers
 sub _with_m {
     my ($re) = @_;
     my ( $pattern, $modifiers ) = regexp_pattern($re);
@@ -254,16 +244,16 @@ sub _with_m {
         unless $modifiers =~ /\A[a-z]*\z/;
 
     ## no critic (BuiltinFunctions::ProhibitStringyEval)
-    # $pattern is interpolated as a variable, not as code; only the checked
-    # modifier letters become part of the source
+    # $pattern interpolated as variable, not code; only checked modifier
+    # letters enter source
     my $with_m = eval "qr/\$pattern/${modifiers}m";
     ## use critic
     confess "could not add /m to $re: $@" unless defined $with_m;
     return $with_m;
 }
 
-# A path or a list of paths, labelled for error messages, as strings. Each
-# may be a string or an object that stringifies, such as Path::Tiny.
+# Path or list of paths, as strings; each string or object that
+# stringifies. Label for errors.
 sub _paths {
     my ( $label, $value ) = @_;
     my @paths = ref $value eq 'ARRAY' ? @$value : ($value);
@@ -275,8 +265,7 @@ sub _paths {
     return map {"$_"} @paths;
 }
 
-# A list of extensions, labelled for error messages, as a set without the
-# leading dots
+# Extension list as set, leading dots stripped; label for errors
 sub _extension_set {
     my ( $label, $exts ) = @_;
     confess "$label must be a non-empty array reference of extensions"
@@ -292,9 +281,8 @@ sub _extension_set {
     return \%extensions;
 }
 
-# Every file to audit, sorted, without duplicates: each file under the
-# directories, less the excluded paths, with an included extension and
-# without an excluded one
+# Files to audit, sorted, no dups: under dirs, minus excluded paths,
+# filtered by extension
 sub _files_to_audit {
     my %args = @_;
 
@@ -314,7 +302,7 @@ sub _files_to_audit {
         }
         return unless $path->is_file;
 
-        # A file without an extension has none of the listed ones
+        # No extension: matches no listed one
         my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
         $ext //= '';
         return if $included_exts && !$included_exts->{$ext};
@@ -327,8 +315,7 @@ sub _files_to_audit {
     return map { $files{$_} } sort keys %files;
 }
 
-# The files that match a rule, each with the names of the rules it matches,
-# and a problem for each file that cannot be read
+# Files matching a rule, with rule names; problem per unreadable file
 sub _audit_files {
     my %args = @_;
 

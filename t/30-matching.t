@@ -8,10 +8,10 @@ use Test::More;
 
 use Test::CodeAudit;
 
-# The patterns under test are written as a test file would write them
+# Patterns written as a test file would write them
 ## no critic (RegularExpressions::RequireExtendedFormatting RegularExpressions::ProhibitFixedStringMatches)
 
-# What a pattern matches, and how the result is named and reported.
+# What pattern matches; how result is named and reported.
 #
 # Fixture tree, t/fixtures/repo:
 #   bin/README         "Scripts here may use File::Temp."
@@ -21,10 +21,8 @@ use Test::CodeAudit;
 #   lib/Legacy/Old.pm  use File::Temp on line 2
 #   lib/Notes.txt      mentions File::Temp
 
-# Calls ok_code_audit over the fixture tree with args. With expected_diag,
-# checks its diagnostics exactly; with expected_files, checks the files they
-# list, written with / and compared in the platform's form. Either way it
-# checks that the audit fails, or passes if nothing is expected.
+# Call ok_code_audit on fixture tree with args. expected_diag: exact diag.
+# expected_files: files listed. Fails, or passes if nothing expected.
 sub ok_code_audit_matching {
     my %args = @_;
 
