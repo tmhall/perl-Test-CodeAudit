@@ -88,7 +88,7 @@ sub ok_code_audit {
         map { $found{$_} } sort keys %found;
     };
 
-    # Files matching a rule, with rule names. Unreadable file dies.
+    # Files matching a rule, with the rules they match. Unreadable file dies.
     my @matches = do {
         my @found;
 
@@ -98,8 +98,8 @@ sub ok_code_audit {
                 or next;
 
             push @found, {    #
-                file_name  => ( $root->subsumes($file) ? $file->relative($root) : $file ),
-                rule_names => [ map { $_->{name} } @matching_rules ],
+                file  => $file,
+                rules => \@matching_rules,
             };
         }
 
@@ -111,18 +111,26 @@ sub ok_code_audit {
     my $tb = Test::Builder->new;
     my $ok = $tb->ok( !@matches, $test_name );
 
-    # Failed: how many files matched what, then each file, with the rules it
-    # broke when more than one rule
+    # Failed: how many files matched what, then each file relative to root,
+    # with the rules it broke when more than one rule
     if ( !$ok ) {
-        my ( $matching, @listed );
+        my @listed;
 
-        if ( @rules == 1 ) {
-            $matching = $rules[0]{name};
-            @listed   = map { $_->{file_name} } @matches;
-        } else {
-            $matching = '1 or more of ' . @rules . ' rules';
-            @listed   = map { "$_->{file_name}: " . join '; ', @{ $_->{rule_names} } } @matches;
+        for my $match (@matches) {
+            my $file      = $match->{file};
+            my $file_name = $root->subsumes($file) ? $file->relative($root) : $file;
+
+            if ( @rules == 1 ) {
+                push @listed, $file_name;
+            } else {
+                push @listed, "$file_name: " . join '; ', map { $_->{name} } @{ $match->{rules} };
+            }
         }
+
+        my $matching
+            = @rules == 1
+            ? $rules[0]{name}
+            : '1 or more of ' . @rules . ' rules';
 
         my $files  = @files == 1 ? 'file' : 'files';
         my $under  = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
