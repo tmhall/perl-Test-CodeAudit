@@ -159,8 +159,9 @@ sub _file_calling_ok_code_audit {
         $ok_code_audit_frame++;
     }
 
-    for my $builder_frames ( reverse( 0 .. ( $Test::Builder::Level || 1 ) - 1 ) ) {
-        last if @caller = caller( $ok_code_audit_frame + $builder_frames );
+    # Level 1: ok_code_audit's own caller, already in @caller
+    for my $builder_level ( reverse 1 .. $Test::Builder::Level ) {
+        last if @caller = caller( $ok_code_audit_frame + $builder_level - 1 );
     }
 
     my $file = path( $caller[1] )->absolute($CWD_AT_START);
