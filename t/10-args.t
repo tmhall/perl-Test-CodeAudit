@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 6;
+use Test::Tester tests => 7;
 
 use Carp qw(confess);
 use Errno qw(EACCES);
@@ -74,35 +74,16 @@ subtest 'ok_code_audit([invalid args])' => sub {
     ok_code_audit_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
+subtest 'ok_code_audit(root => ?, ...)' => sub {
     my @cases = (
-        {   test_name          => 'neither pattern nor rules',
-            args               => [@base],
-            expected_exception => qr/pattern or rules is required/,
+        {   test_name          => 'a root that does not exist',
+            args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
+            expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
         },
-        {   test_name          => 'string pattern',
-            args               => [ @base, pattern => 'x' ],
-            expected_exception => qr/rule pattern must be a Regexp/,
-        },
-        {   test_name          => 'undef pattern is no pattern',
-            args               => [ @base, pattern => undef ],
-            expected_exception => qr/pattern or rules is required/,
-        },
-        {   test_name          => 'empty rules',
-            args               => [ @base, rules => [] ],
-            expected_exception => qr/pattern or rules is required/,
-        },
-        {   test_name          => 'rule with an unrecognized key',
-            args               => [ @base, rules => [ { pattern => qr/x/ }, { pattern => qr/y/, flags => 'i' } ] ],
-            expected_exception => qr/rule has unrecognized keys: flags/,
-        },
-        {   test_name          => 'rule without pattern',
-            args               => [ @base, rules => [ { name => 'x' } ] ],
-            expected_exception => qr/rule pattern must be a Regexp/,
-        },
-        {   test_name          => 'rule with string pattern',
-            args               => [ @base, rules => [ { pattern => 'x' } ] ],
-            expected_exception => qr/rule pattern must be a Regexp/,
+        {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
+            args                    => [ pattern => qr/x/, directory => 'lib' ],
+            ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
+            expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
         },
     );
 
@@ -136,16 +117,49 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
     ok_code_audit_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(root => ?, ...)' => sub {
+# A stale exclusion would silently cover a new file added at that path
+subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
     my @cases = (
-        {   test_name          => 'a root that does not exist',
-            args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
-            expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
+        {   test_name => 'a path that does not exist, even among others that do',
+            args => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', 'fixtures/repo/lib/Gone.pm' ] ],
+            expected_exception => qr/exclude path 'fixtures\/repo\/lib\/Gone\.pm' does not exist/,
         },
-        {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
-            args                    => [ pattern => qr/x/, directory => 'lib' ],
-            ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
-            expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
+    my @cases = (
+        {   test_name          => 'neither pattern nor rules',
+            args               => [@base],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'string pattern',
+            args               => [ @base, pattern => 'x' ],
+            expected_exception => qr/rule pattern must be a Regexp/,
+        },
+        {   test_name          => 'undef pattern is no pattern',
+            args               => [ @base, pattern => undef ],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'empty rules',
+            args               => [ @base, rules => [] ],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'rule with an unrecognized key',
+            args               => [ @base, rules => [ { pattern => qr/x/ }, { pattern => qr/y/, flags => 'i' } ] ],
+            expected_exception => qr/rule has unrecognized keys: flags/,
+        },
+        {   test_name          => 'rule without pattern',
+            args               => [ @base, rules => [ { name => 'x' } ] ],
+            expected_exception => qr/rule pattern must be a Regexp/,
+        },
+        {   test_name          => 'rule with string pattern',
+            args               => [ @base, rules => [ { pattern => 'x' } ] ],
+            expected_exception => qr/rule pattern must be a Regexp/,
         },
     );
 

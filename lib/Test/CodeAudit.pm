@@ -242,18 +242,22 @@ sub _process_directories {
 }
 
 # Paths to skip, as set of real paths, relative to root or absolute, plus
-# calling file: holds the patterns, so would match itself. Missing path kept
-# as is; never matches.
+# calling file: holds the patterns, so would match itself. Missing path
+# dies: stale exclusion would silently cover a new file added there later.
 sub _process_exclude_paths {
     my ( $exclude_paths, $root, $calling_file ) = @_;
 
-    my @paths = map { path($_)->absolute($root) } @{ $exclude_paths // [] };
+    my @paths;
 
-    # TODO: Add logic to confess if an exclude_path does not exist.
+    for my $given ( @{ $exclude_paths // [] } ) {
+        my $path = path($given)->absolute($root);
+        confess "exclude path '$given' does not exist ($path)" if !$path->exists;
+        push @paths, $path;
+    }
 
     push @paths, $calling_file // ();
 
-    return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
+    return map { $_->realpath => 1 } @paths;
 }
 
 # Extension list as set, leading dots stripped; undef if not given
@@ -430,6 +434,11 @@ would match itself.
 An array reference of files or directories to skip, relative to the root or
 absolute. An excluded directory is not searched.
 
+Each path must exist. When an excluded file is removed, remove its exclusion
+too: otherwise a new file later added at the same path would be excluded
+without anyone deciding it should be. If the exclusion is needed again, add it
+back explicitly.
+
 =item include_exts
 
 An array reference of extensions, with or without the leading dot. Only files
@@ -467,9 +476,9 @@ rule, or C<ok_code_audit: E<lt>nE<gt> rules>.
 A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
 an unrecognized argument, a root that cannot be found or is not a directory, a
-C<directory> that is missing, does not exist or is not a directory, no
-C<pattern> or C<rules>, a pattern that is not a C<qr//>, and a rule with an
-unrecognized key.
+C<directory> that is missing, does not exist or is not a directory, an
+C<exclude_paths> entry that does not exist, no C<pattern> or C<rules>, a
+pattern that is not a C<qr//>, and a rule with an unrecognized key.
 
 =head2 ROOT_MARKERS
 
