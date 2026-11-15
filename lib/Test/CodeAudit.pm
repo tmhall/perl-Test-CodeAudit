@@ -541,18 +541,18 @@ that rule. It requires C<pattern>; for rules, give each its own C<except>.
 Use it for "has this but lacks that":
 
     ok_code_audit(
-        name      => 'files that call Error load it',
-        pattern   => qr/^\s*(?:Error|SysError)\b/,
-        except    => qr/^use Error\b/,
+        name      => 'files that croak load Carp',
+        pattern   => qr/\b(?:croak|confess)\b/,
+        except    => qr/^use Carp\b/,
         directory => 'lib',
     );
 
 and for an opt-out comment that covers the file:
 
     ok_code_audit(
-        name      => 'use JSON, not JSON::PP',
-        pattern   => qr/\bJSON::PP\b/,
-        except    => qr/# code audit exception for JSON::PP/,
+        name      => 'store data with Sereal, not Storable',
+        pattern   => qr/\bStorable\b/,
+        except    => qr/# audit-ok: Storable/,
         directory => 'lib',
     );
 
