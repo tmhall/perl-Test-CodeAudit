@@ -53,18 +53,49 @@ sub ok_code_audit {
     my @rules          = _process_rules( $rules, $pattern );
     my $test_name      = _process_name( $name, \@rules );
 
-    my @files = _files_to_audit(
-        directories    => \@directories,
-        excluded_paths => \%excluded_paths,
-        included_exts  => $included_exts,
-        excluded_exts  => $excluded_exts,
-    );
+    # Files to audit, sorted, no dups: under dirs, minus excluded paths,
+    # filtered by extension
+    my @files = do {
+        my %found;
 
-    my @matches = _audit_files(
-        files => \@files,
-        rules => \@rules,
-        root  => $root,
-    );
+        my $wanted = sub {
+            my $path = path($File::Find::name);
+            if ( $excluded_paths{$path} ) {
+                $File::Find::prune = 1 if $path->is_dir;
+                return;
+            }
+
+            return unless $path->is_file;
+
+            # No extension: matches no listed one
+            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
+            $ext //= '';
+            return if $included_exts && !$included_exts->{$ext};
+            return if $excluded_exts && $excluded_exts->{$ext};
+
+            $found{$path} = $path;
+        };
+
+        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$_" ) for @directories;
+
+        map { $found{$_} } sort keys %found;
+    };
+
+    # Files matching a rule, with rule names. Unreadable file dies.
+    my @matches = do {
+        my @found;
+
+        for my $file (@files) {
+            my $text   = $file->slurp_raw;
+            my @broken = map { $_->{name} } grep { $text =~ $_->{pattern} } @rules;
+            next unless @broken;
+
+            my $display = $root->subsumes($file) ? $file->relative($root) : $file;
+            push @found, { display => $display, rules => \@broken };
+        }
+
+        @found;
+    };
 
     # Called directly by test, like ok(): default Level reports caller's
     # file and line
@@ -242,67 +273,6 @@ sub _with_m {
     ## use critic
     confess "could not add /m to $re: $@" unless defined $with_m;
     return $with_m;
-}
-
-# Files to audit, sorted, no dups: under dirs, minus excluded paths,
-# filtered by extension
-sub _files_to_audit {
-    my %args = @_;
-
-    my $directories    = delete $args{directories}    // confess 'directories is required';
-    my $excluded_paths = delete $args{excluded_paths} // confess 'excluded_paths is required';
-    my $included_exts  = delete $args{included_exts};
-    my $excluded_exts  = delete $args{excluded_exts};
-
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
-
-    my %files;
-
-    my $wanted = sub {
-        my $path = path($File::Find::name);
-        if ( $excluded_paths->{$path} ) {
-            $File::Find::prune = 1 if $path->is_dir;
-            return;
-        }
-
-        return unless $path->is_file;
-
-        # No extension: matches no listed one
-        my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
-        $ext //= '';
-        return if $included_exts && !$included_exts->{$ext};
-        return if $excluded_exts && $excluded_exts->{$ext};
-
-        $files{$path} = $path;
-    };
-
-    File::Find::find( { no_chdir => 1, wanted => $wanted }, "$_" ) for @$directories;
-
-    return map { $files{$_} } sort keys %files;
-}
-
-# Files matching a rule, with rule names. Unreadable file dies.
-sub _audit_files {
-    my %args = @_;
-
-    my $files = delete $args{files} // confess 'files is required';
-    my $rules = delete $args{rules} // confess 'rules is required';
-    my $root  = delete $args{root}  // confess 'root is required';
-
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
-
-    my @matches;
-
-    for my $file (@$files) {
-        my $text   = $file->slurp_raw;
-        my @broken = map { $_->{name} } grep { $text =~ $_->{pattern} } @$rules;
-        next unless @broken;
-
-        my $display = $root->subsumes($file) ? $file->relative($root) : $file;
-        push @matches, { display => $display, rules => \@broken };
-    }
-
-    return @matches;
 }
 
 1;
