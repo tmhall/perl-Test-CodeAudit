@@ -45,9 +45,10 @@ sub ok_code_audit {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $root           = _process_root($given_root);
+    my $calling_file   = _calling_file();
+    my $root           = _process_root( $given_root, $calling_file );
     my @directories    = _process_directories( $directory, $root );
-    my %excluded_paths = _process_exclude_paths( $exclude_paths, $root );
+    my %excluded_paths = _process_exclude_paths( $exclude_paths, $root, $calling_file );
     my $included_exts  = _process_exts($include_exts);
     my $excluded_exts  = _process_exts($exclude_exts);
     my @rules          = _process_rules( $rules, $pattern );
@@ -125,36 +126,37 @@ sub ok_code_audit {
     return $ok;
 }
 
+# File that called ok_code_audit, per $Test::Builder::Level: wrapper raises
+# level, gets its caller. Capped at outermost caller. Undef if not a file,
+# as in string eval. Called directly from ok_code_audit.
+sub _calling_file {
+    my $level = $Test::Builder::Level || 1;
+
+    while ( $level > 1 && !caller $level ) {
+        $level--;
+    }
+
+    my $file = path( ( caller $level )[1] )->absolute($CWD_AT_START);
+    return $file->is_file ? $file : undef;
+}
+
 # Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
 # calling file. Relative root resolves against calling file's dir.
 sub _process_root {
-    my ($given_root) = @_;
+    my ( $given_root, $calling_file ) = @_;
 
     # Empty root = none, so TEST_CODEAUDIT_ROOT= unsets it
     my $given = $given_root // $ENV{TEST_CODEAUDIT_ROOT} // '';
     my $root  = length $given ? path($given) : undef;
 
     if ( !$root || !$root->is_absolute ) {
-        # File that called ok_code_audit, per $Test::Builder::Level: wrapper
-        # raises level, gets its caller. Capped at outermost caller.
-        my $caller_file = do {
-            my $level = $Test::Builder::Level || 1;
-
-            while ( $level > 1 && !caller $level ) {
-                $level--;
-            }
-
-            path( ( caller $level )[1] )->absolute($CWD_AT_START);
-        };
-
-        # Not a file in string eval
-        if ( !$caller_file->is_file ) {
+        if ( !$calling_file ) {
             confess $root
                 ? "cannot resolve root '$root': the calling file is unknown, so give an absolute root"
                 : 'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
         }
 
-        my $caller_dir = $caller_file->parent->realpath;
+        my $caller_dir = $calling_file->parent->realpath;
 
         if ($root) {
             # Relative root: resolve against calling file's dir
@@ -211,13 +213,13 @@ sub _process_directories {
     return @directories;
 }
 
-# Paths to skip, as set of real paths, relative to root or absolute.
-# Missing path kept as is; never matches.
+# Paths to skip, as set of real paths, relative to root or absolute, plus
+# calling file: holds the patterns, so would match itself. Missing path kept
+# as is; never matches.
 sub _process_exclude_paths {
-    my ( $exclude_paths, $root ) = @_;
-    return unless defined $exclude_paths;
+    my ( $exclude_paths, $root, $calling_file ) = @_;
 
-    my @paths = map { path($_)->absolute($root) } @$exclude_paths;
+    my @paths = ( ( map { path($_)->absolute($root) } @{ $exclude_paths // [] } ), $calling_file // () );
     return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
 }
 
@@ -358,6 +360,10 @@ Required. A path, or an array reference of paths, to search recursively:
 strings, or objects that stringify, such as L<Path::Tiny>. Relative paths
 resolve against the root. Several directories still give one test result.
 
+The calling file (see L</ROOT>) is never searched, even when it is under a
+C<directory>: it holds the audit's own patterns, names and explanations, so it
+would match itself.
+
 =item exclude_paths
 
 An array reference of files or directories to skip, relative to the root or
@@ -452,7 +458,8 @@ file's path.
 
 The calling file is the one that called C<ok_code_audit>. A wrapper that
 raises C<$Test::Builder::Level> by one makes it the wrapper's caller, as it
-does for the failure's file and line.
+does for the failure's file and line. The calling file is also the one file
+an audit skips.
 
 Every call needs a root, even with only absolute paths, because listed files
 are shown relative to it. If no root is found, the call dies.
@@ -478,8 +485,9 @@ With more than one rule, each file is followed by the rules it broke:
 Line numbers are not reported; search the file for the pattern. A file that
 cannot be read makes the call die, naming the file.
 
-An audit with no files to search passes: the rule still holds, and will catch
-a file added later.
+The count of files searched leaves out the calling file. An audit with no
+files to search passes: the rule still holds, and will catch a file added
+later.
 
 =head1 SEE ALSO
 
