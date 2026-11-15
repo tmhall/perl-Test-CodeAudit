@@ -42,8 +42,12 @@ jobs:
         with:
           perl-version: ${{ matrix.perl }}
 
+      # cpanm reads a checkout's prerequisites from MYMETA, which MakeMaker
+      # before 6.57 (Perl 5.10 and 5.12) doesn't write; upgrade it first
       - name: Install the prerequisites from Makefile.PL
-        run: cpanm --notest --installdeps .
+        run: |
+          cpanm --notest ExtUtils::MakeMaker
+          cpanm --notest --installdeps .
 
       # Failures show their diagnostics; a passing run writes nothing to stderr
       - name: Run the tests
