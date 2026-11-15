@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 6;
+use Test::Tester tests => 7;
 
 use Carp qw(confess);
 use Errno qw(EACCES);
@@ -128,6 +128,20 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
         {   test_name          => 'a file given as a directory',
             args               => [ pattern => qr/x/, root => '.', directory => 'fixtures/repo/lib/Dirty.pm' ],
             expected_exception => qr/directory 'fixtures\/repo\/lib\/Dirty\.pm' is not a directory/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+# A stale exclusion would silently cover a new file added at that path
+subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
+    my @cases = (
+        {   test_name => 'a path that does not exist, even among others that do',
+            args => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', 'fixtures/repo/lib/Gone.pm' ] ],
+            expected_exception => qr/exclude path 'fixtures\/repo\/lib\/Gone\.pm' does not exist/,
         },
     );
 
