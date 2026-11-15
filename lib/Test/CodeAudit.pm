@@ -54,39 +54,12 @@ sub ok_code_audit {
     my @rules          = _process_rules( $pattern, $rules, defined $name );
     my $test_name      = _process_name( $name, \@rules );
 
-    # Files to audit, sorted, no dups: under dirs, minus excluded paths,
-    # filtered by extension
-    my @files = do {
-        my %found;
-
-        my $wanted = sub {
-            my $path = path($File::Find::name);
-
-            if ( $excluded_paths{$path} ) {
-                if ( $path->is_dir ) {
-                    $File::Find::prune = 1;
-                }
-                return;
-            }
-
-            return if !$path->is_file;
-
-            # No extension: matches no listed one
-            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
-            $ext //= '';
-
-            return if $included_exts && !$included_exts->{$ext};
-            return if $excluded_exts && $excluded_exts->{$ext};
-
-            $found{$path} = $path;
-        };
-
-        for my $dir (@directories) {
-            File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
-        }
-
-        map { $found{$_} } sort keys %found;
-    };
+    my @files = _find_files(
+        directories    => \@directories,
+        excluded_paths => \%excluded_paths,
+        included_exts  => $included_exts,
+        excluded_exts  => $excluded_exts,
+    );
 
     # Files matching a rule, with the rules they match. Unreadable file dies.
     my @matches = do {
@@ -341,6 +314,49 @@ sub _process_name {
         : 'ok_code_audit: ' . @$rules . ' rules';
 
     return $name;
+}
+
+# Files to audit, sorted, no dups: under dirs, minus excluded paths,
+# filtered by extension
+sub _find_files {
+    my %args = @_;
+
+    my $directories    = delete $args{directories};
+    my $excluded_paths = delete $args{excluded_paths};
+    my $included_exts  = delete $args{included_exts};
+    my $excluded_exts  = delete $args{excluded_exts};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+
+    my %found;
+
+    my $wanted = sub {
+        my $path = path($File::Find::name);
+
+        if ( $excluded_paths->{$path} ) {
+            if ( $path->is_dir ) {
+                $File::Find::prune = 1;
+            }
+            return;
+        }
+
+        return if !$path->is_file;
+
+        # No extension: matches no listed one
+        my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
+        $ext //= '';
+
+        return if $included_exts && !$included_exts->{$ext};
+        return if $excluded_exts && $excluded_exts->{$ext};
+
+        $found{$path} = $path;
+    };
+
+    for my $dir (@$directories) {
+        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
+    }
+
+    return map { $found{$_} } sort keys %found;
 }
 
 1;
