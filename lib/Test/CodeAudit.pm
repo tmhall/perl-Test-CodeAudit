@@ -423,20 +423,19 @@ Test::CodeAudit - Grep-style code audits as tests
 
 =head1 DESCRIPTION
 
-Test::CodeAudit runs quick, grep-style audits of a codebase from an ordinary
-test file. Each call to L</ok_code_audit> searches one or more directories,
-tests every file's whole text against a pattern, and records one test result:
-it passes when no file matches, and fails listing every file that does.
+Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
+file. Each call to L</ok_code_audit> searches one or more directories, matches
+a pattern against each file's whole text, and records one test result: a pass
+when no file matches, or a failure listing every file that does.
 
-It is a lightweight companion to L<Perl::Critic>, for checks that are really
-"this text must not appear in this part of the codebase". It does not parse
-Perl, depends only on core modules and L<Path::Tiny>, and runs on Perl 5.10
-and later.
+It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
+text must not appear here". It does not parse Perl, needs only core modules and
+L<Path::Tiny>, and runs on Perl 5.10 and later.
 
-Because a pattern sees the whole file, one regex can express a ban, a ban
-with an opt-out comment (a negative lookahead for the comment), or a
-requirement (a pattern that matches files I<missing> something, such as
-C<\A(?=#!.*perl)(?!.*use\s+strict)> with C</s>).
+Because a pattern sees the whole file, one regex can express a ban, a ban with
+an opt-out comment (a negative lookahead), or a requirement: a pattern that
+matches files I<missing> something, such as
+C<\A(?=#!.*perl)(?!.*use\s+strict)> with C</s>.
 
 =head1 FUNCTIONS
 
@@ -444,10 +443,9 @@ C<\A(?=#!.*perl)(?!.*use\s+strict)> with C</s>).
 
     ok_code_audit(%arguments) or diag $explanation;
 
-Exported by default. Records one test result and returns true when no file
-matched, false otherwise, like L<Test::More>'s C<ok>. Put the explanation for a
-failure in an C<or diag> after the call, so it prints only when the audit
-fails.
+Exported by default. Like L<Test::More>'s C<ok>, it records one test result
+and returns true if no file matched, false otherwise. Put the explanation in
+an C<or diag> after the call, so it prints only on failure.
 
 Arguments:
 
@@ -455,49 +453,45 @@ Arguments:
 
 =item root
 
-The repository root for this call only: an absolute path, or a path relative
-to the directory of the calling file (so C<root =E<gt> '..'> in
-F<t/code-audit.t> means the directory above F<t/>). Without it, the root is
-found as L</ROOT> describes.
+The repository root for this call: an absolute path, or one relative to the
+calling file's directory, so C<root =E<gt> '..'> in F<t/code-audit.t> is the
+directory above F<t/>. Without it, the root is found as L</ROOT> describes.
 
 =item directory
 
-Required. A path, or an array reference of paths, to search recursively.
-Paths may be strings or objects that stringify, such as L<Path::Tiny>.
-Relative paths resolve against the repository root (see L</ROOT>). Several
-directories still give one test result.
+Required. A path, or an array reference of paths, to search recursively:
+strings, or objects that stringify, such as L<Path::Tiny>. Relative paths
+resolve against the root. Several directories still give one test result.
 
 =item exclude_paths
 
 An array reference of files or directories to skip, relative to the root or
-absolute. An excluded directory is not searched at all.
+absolute. An excluded directory is not searched.
 
 =item include_exts
 
 An array reference of extensions, with or without the leading dot. Only files
-with these extensions are scanned.
+with these extensions are searched.
 
 =item exclude_exts
 
-An array reference of extensions. Every file except those with these
-extensions is scanned. With neither C<include_exts> nor C<exclude_exts>, every
-file is scanned; giving both is a fatal error. There is no binary-file
-detection, so exclude binaries explicitly.
+An array reference of extensions. Files with these extensions are skipped.
+Give C<include_exts> or C<exclude_exts>, not both; with neither, every file is
+searched. Binary files are not detected, so exclude them yourself.
 
 =item pattern
 
-A compiled regular expression (C<qr//>). Anything else is a fatal error. It is
-run against each file's whole text; C</m> is added if missing, so C<^> and
-C<$> match at line boundaries, and every other modifier is kept as written.
-Give either C<pattern> or C<rules>, not both.
+A compiled regular expression (C<qr//>), matched against each file's whole
+text. C</m> is added if missing, so C<^> and C<$> match at line boundaries;
+other modifiers are kept.
 
 =item rules
 
-An array reference of rules, each a hash reference with a required C<pattern>
-(a C<qr//>, with C</m> added as above) and an optional C<name>, which defaults
-to the pattern. A file fails if any rule matches it, and the failure output
-names the rules each file broke. Use this when one policy can be broken
-several ways.
+An array reference of rules, each a hash reference with a C<pattern> (a
+C<qr//>, given C</m> as above) and an optional C<name>, which defaults to the
+pattern. A file fails if any rule matches, and the output names the rules each
+file broke. Use it when one policy can be broken several ways. Give
+C<pattern> or C<rules>, not both.
 
 =item name
 
@@ -506,36 +500,33 @@ C<code audit: E<lt>nE<gt> rules>.
 
 =back
 
-Argument mistakes are fatal (C<confess>) rather than failing tests, because
-they are bugs in the test file: an unrecognized argument, a root that cannot be
-found, a C<root> (or C<TEST_CODEAUDIT_ROOT>) that is not a directory, a
-missing C<directory> argument, a path in C<directory> that does not exist or
-is not a directory, both C<include_exts> and C<exclude_exts>, both or neither
-of C<pattern> and C<rules>, a pattern that is not a C<qr//>, or an empty or
-malformed C<rules> list. A bad path stops the call before anything is searched.
+A mistake in the arguments is a bug in the test file, so the call dies
+(C<confess>) instead of failing, before anything is searched. Mistakes include
+an unrecognized argument, a root that cannot be found or is not a directory, a
+C<directory> that is missing, does not exist or is not a directory, both
+C<include_exts> and C<exclude_exts>, both or neither of C<pattern> and C<rules>, a pattern that is
+not a C<qr//>, and a malformed C<rules> list.
 
 =head2 ROOT_MARKERS
 
   my @markers = Test::CodeAudit::ROOT_MARKERS();
 
 The files or directories that mark a repository root, in priority order:
-version control first (F<.git>), then build files (F<Makefile.PL>,
-F<Build.PL>, F<dist.ini>, F<cpanfile>, F<MANIFEST>); see L</ROOT>. Not
-exported.
+F<.git>, then F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and
+F<MANIFEST>. See L</ROOT>. Not exported.
 
 =head2 TEST_DIRS
 
   my @dirs = Test::CodeAudit::TEST_DIRS();
 
-The test directories whose parent is the root when there is no root marker;
-see L</ROOT>. Not exported.
+The test directories whose parent is the root when there is no root marker.
+See L</ROOT>. Not exported.
 
 =head1 ROOT
 
 Relative paths in C<directory> and C<exclude_paths> resolve against the
-repository root, never against the current working directory, so a test gives
-the same result wherever C<prove> runs from. The root is the first of these
-that applies:
+repository root, never the current directory, so a test gives the same result
+wherever C<prove> runs. The root is the first of these that applies:
 
 =over 4
 
@@ -545,37 +536,35 @@ The C<root> argument.
 
 =item 2.
 
-The C<TEST_CODEAUDIT_ROOT> environment variable, read as the C<root> argument
-is. Use it, with an absolute path, to set the root for a whole test suite.
+The C<TEST_CODEAUDIT_ROOT> environment variable, read like C<root>. Set it to
+an absolute path to fix the root for a whole test suite.
 
 =item 3.
 
-A root marker. For each marker in the order L</ROOT_MARKERS> returns them,
-the nearest directory above the calling file that contains it; the first
-marker found wins. So the nearest F<.git> (a directory, or a file as in
-worktrees and submodules) wins over a nearer build file, and among build
-files, as in an unpacked CPAN distribution, F<Makefile.PL> wins over a
-nearer F<dist.ini>.
+A root marker: for each marker in L</ROOT_MARKERS> order, the nearest
+directory at or above the calling file that has it. The first marker found
+wins, so the nearest F<.git> (a directory, or a file in worktrees and
+submodules) beats a nearer build file, and F<Makefile.PL> beats a nearer
+F<dist.ini>.
 
 =item 4.
 
-The parent of the outermost test directory on the calling file's path:
-F<t/>, F<xt/> or F<qa/>, as L</TEST_DIRS> returns.
+The parent of the outermost test directory (L</TEST_DIRS>) on the calling
+file's path.
 
 =back
 
-The calling file is the file that called C<ok_code_audit>. A helper that wraps
-C<ok_code_audit> and raises C<$Test::Builder::Level> by one makes it the
-helper's caller instead, just as it does for the failure's file and line.
+The calling file is the one that called C<ok_code_audit>. A wrapper that
+raises C<$Test::Builder::Level> by one makes it the wrapper's caller, as it
+does for the failure's file and line.
 
-Every call needs a root, even one that uses only absolute paths, because the
-files it lists are shown relative to the root. When no root can be found, the
-call dies before anything is searched.
+Every call needs a root, even with only absolute paths, because listed files
+are shown relative to it. If no root is found, the call dies.
 
 =head1 OUTPUT
 
-A passing call prints only C<ok N - name>. A failing call lists every
-matching file, relative to the root, followed by your own C<or diag>:
+A passing call prints only C<ok N - name>. A failing call lists each matching
+file relative to the root, followed by your C<or diag>:
 
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
@@ -584,19 +573,17 @@ matching file, relative to the root, followed by your own C<or diag>:
     #     bin/nightly.pl
     #     lib/Worker/Pool.pm
 
-With C<rules>, each file is followed by the names of the rules it broke:
+With C<rules>, each file is followed by the rules it broke:
 
     #   2 of 87 files under t match 1 or more of 2 rules:
     #     t/legacy.t: Path::Tiny->tempdir or ->tempfile; File::Temp
     #     t/lib/Helper.pm: File::Temp
 
-Line numbers are deliberately not reported: open the file and search for the
-pattern. An unreadable file also fails the test, with a diagnostic saying
-which.
+Line numbers are not reported; search the file for the pattern. An unreadable
+file also fails the test, with a diagnostic naming it.
 
-An audit with no files to scan, because the directories are empty or the
-filters leave nothing, passes: the rule still holds, and will catch a file
-that is added later.
+An audit with no files to search passes: the rule still holds, and will catch
+a file added later.
 
 =head1 SEE ALSO
 
