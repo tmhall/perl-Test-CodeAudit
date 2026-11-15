@@ -119,12 +119,20 @@ subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
 
 subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
     my @cases = (
-        {   test_name     => 'a match shows the pattern as written and lists the files',
+        {   test_name     => 'without a name, a match shows the pattern as written and lists the files',
             args          => [ pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 "  2 of 3 files under lib match ${\ qr/File::Temp/ }:",
                 ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ),
                 '' ),
+        },
+
+        # A pattern may hold a secret, such as a password it bans
+        {   test_name => 'with a name, a match does not show the pattern',
+            args => [ name => 'no hardcoded secret', pattern => qr/\bFile::Temp\b/, directory => 'lib', include_exts => ['pm'] ],
+            expected_diag => join( "\n",
+                '  2 of 3 files under lib match the pattern:',
+                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ), '' ),
         },
         {   test_name     => 'no match has no diagnostics',
             args          => [ pattern => qr/never appears anywhere/, directory => 'lib' ],
@@ -161,6 +169,34 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
         {   test_name     => 'no rule matching passes',
             args          => [ rules => [ $rules[2] ], directory => 'lib' ],
             expected_diag => '',
+        },
+
+        # With a name, unnamed rules are numbered, pattern first, instead of
+        # showing a pattern that may hold a secret
+        {   test_name => 'with a name, unnamed rules are shown by number',
+            args      => [
+                name         => 'no hardcoded secrets',
+                pattern      => qr/\$DB::single/,
+                rules        => [ { pattern => qr/never appears anywhere/ }, { pattern => qr/\bFile::Temp\b/ } ],
+                directory    => 'lib',
+                include_exts => ['pm'],
+            ],
+            expected_diag => join( "\n",
+                '  2 of 3 files under lib match 1 or more of 3 rules:',
+                '    lib/Dirty.pm: rule 1; rule 3',
+                '    lib/Legacy/Old.pm: rule 3', '' ),
+        },
+        {   test_name => 'with a name, named rules keep their names beside numbered ones',
+            args      => [
+                name         => 'debugging left in',
+                rules        => [ $rules[1], { pattern => qr/\bFile::Temp\b/ } ],
+                directory    => 'lib',
+                include_exts => ['pm']
+            ],
+            expected_diag => join( "\n",
+                '  2 of 3 files under lib match 1 or more of 2 rules:',
+                '    lib/Dirty.pm: debugger; rule 2',
+                '    lib/Legacy/Old.pm: rule 2', '' ),
         },
     );
 

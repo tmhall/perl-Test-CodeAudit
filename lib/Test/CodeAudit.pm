@@ -50,7 +50,7 @@ sub ok_code_audit {
     my %excluded_paths = _process_exclude_paths( $exclude_paths, $root );
     my $included_exts  = _process_exts($include_exts);
     my $excluded_exts  = _process_exts($exclude_exts);
-    my @rules          = _process_rules( $rules, $pattern );
+    my @rules          = _process_rules( $rules, $pattern, defined $name );
     my $test_name      = _process_name( $name, \@rules );
 
     # Files to audit, sorted, no dups: under dirs, minus excluded paths,
@@ -229,11 +229,24 @@ sub _process_exts {
 }
 
 # Rules: pattern first, as a rule, then rules arg. At least one.
+# Unnamed rule named for its pattern, unless test named: pattern may hold
+# a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
-    my ( $rules, $pattern ) = @_;
+    my ( $rules, $pattern, $test_named ) = @_;
     my @given = ( ( defined $pattern ? { pattern => $pattern } : () ), @{ $rules // [] } );
     confess 'pattern or rules is required' unless @given;
-    return map { _rule($_) } @given;
+
+    my @rules;
+
+    for my $i ( 0 .. $#given ) {
+        my $default_name
+            = !$test_named ? undef
+            : @given == 1  ? 'the pattern'
+            :                'rule ' . ( $i + 1 );
+        push @rules, _rule( $given[$i], $default_name );
+    }
+
+    return @rules;
 }
 
 # Test name: name arg, else rule's name if one rule, else rule count
@@ -244,9 +257,10 @@ sub _process_name {
     return @$rules == 1 ? "code audit: $rules->[0]{name}" : 'code audit: ' . @$rules . ' rules';
 }
 
-# One rule, as { name (default: pattern), pattern (with /m) }
+# One rule, as { name (default: default_name, else pattern), pattern
+# (with /m) }
 sub _rule {
-    my ($given) = @_;
+    my ( $given, $default_name ) = @_;
     my %rule = %$given;
 
     my $pattern = delete $rule{pattern};
@@ -255,7 +269,7 @@ sub _rule {
     confess "rule has unrecognized keys: @{[ sort keys %rule ]}" if keys %rule;
     confess 'rule pattern must be a Regexp (qr//)' unless is_regexp($pattern);
 
-    return { name => $name // "$pattern", pattern => _with_m($pattern) };
+    return { name => $name // $default_name // "$pattern", pattern => _with_m($pattern) };
 }
 
 # Add /m unless present; keep other modifiers
@@ -384,8 +398,9 @@ first in C<rules>.
 =item rules
 
 An array reference of rules, each a hash reference with a C<pattern> (a
-C<qr//>, given C</m> as above) and an optional C<name>, which defaults to the
-pattern. A file fails if any rule matches, and the output names the rules each
+C<qr//>, given C</m> as above) and an optional C<name>. An unnamed rule is
+shown as its pattern, or by number when the test has a C<name>; see
+L</OUTPUT>. A file fails if any rule matches, and the output names the rules each
 file broke. Use it when one policy can be broken several ways. At least one
 rule, or a C<pattern>, is required.
 
@@ -465,7 +480,7 @@ file relative to the root, followed by your C<or diag>:
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
     #   at t/code-audit.t line 17.
-    #   2 of 143 files under lib, bin match (?^:...):
+    #   2 of 143 files under lib, bin match the pattern:
     #     bin/nightly.pl
     #     lib/Worker/Pool.pm
 
@@ -474,6 +489,14 @@ With more than one rule, each file is followed by the rules it broke:
     #   2 of 87 files under t match 1 or more of 2 rules:
     #     t/legacy.t: Path::Tiny->tempdir or ->tempfile; File::Temp
     #     t/lib/Helper.pm: File::Temp
+
+A rule is shown by its C<name>. An unnamed rule is shown as its pattern only
+when the test has no C<name>. A pattern may hold something that should stay
+out of test logs, such as a password interpolated into a ban on hardcoding it,
+so when you give the test a C<name>, an unnamed rule is shown as C<the pattern>
+if it is the only rule, as in the first example, or as C<rule N> otherwise,
+numbered from 1 with C<pattern> first. Without a C<name>, the test name shows
+the pattern too, so name any audit whose pattern holds a secret.
 
 Line numbers are not reported; search the file for the pattern. A file that
 cannot be read makes the call die, naming the file.
