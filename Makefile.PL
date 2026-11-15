@@ -16,7 +16,6 @@ my %args = (
         'Exporter'      => '5.57',
         'File::Find'    => 0,
         'Path::Tiny'    => '0.079',
-        'Scalar::Util'  => 0,
         'Test::Builder' => 0,
         're'            => 0,
     },
