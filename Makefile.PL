@@ -26,15 +26,12 @@ my %args = (
         'Test::Script'          => '1.29',
         'Test::Tester'          => '0.108',
     },
+    # meta-spec 1.4, not 2: older MakeMaker (Perl 5.18's 6.66 and before)
+    # drops every prerequisite from MYMETA given meta-spec 2
     META_MERGE => {
-        'meta-spec' => { version => 2 },
-        resources   => {
-            repository => {
-                type => 'git',
-                url  => 'https://github.com/tmhall/perl-Test-CodeAudit.git',
-                web  => 'https://github.com/tmhall/perl-Test-CodeAudit',
-            },
-            bugtracker => { web => 'https://github.com/tmhall/perl-Test-CodeAudit/issues' },
+        resources => {
+            repository => 'https://github.com/tmhall/perl-Test-CodeAudit.git',
+            bugtracker => 'https://github.com/tmhall/perl-Test-CodeAudit/issues',
         },
         no_index => { directory => [qw(t xt)] },
     },
