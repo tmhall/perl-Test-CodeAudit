@@ -1,0 +1,191 @@
+use strict;
+use warnings;
+
+use Test::Tester tests => 6;
+
+use Carp qw(confess);
+use Errno qw(EACCES);
+use Path::Tiny ();
+use Test::More;
+
+use Test::CodeAudit;
+
+# Long literal messages, clearer without /x
+## no critic (RegularExpressions::RequireExtendedFormatting)
+
+# Bad args, or a file it can't read: ok_code_audit dies, records nothing.
+# Valid args record one result. Two tests per case: dies or not, then
+# message or result count.
+
+my @base = ( directory => 'fixtures/repo/lib', root => '.' );
+
+# Call ok_code_audit with args. expected_exception: dies, message matches.
+# expected_results_count: lives, records that many results.
+sub ok_code_audit_args_validation {
+    my %args = @_;
+
+    my $test_name               = delete $args{test_name} // confess 'test_name is required';
+    my $args                    = delete $args{args}      // confess 'args is required';
+    my $env_test_codeaudit_root = delete $args{ENV_TEST_CODEAUDIT_ROOT};
+    my $expected_exception      = delete $args{expected_exception};
+    my $expected_results_count  = delete $args{expected_results_count};
+
+    confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
+
+    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
+
+    local $@ = '';
+    my @results;
+
+    my $lived = eval {
+        ( undef, @results ) = run_tests( sub { ok_code_audit(@$args) } );
+        1;
+    };
+
+    if ( defined $expected_exception ) {
+        ok( !$lived, "$test_name: dies" );
+
+        # First line only: stack trace repeats callers' args, including
+        # expected_exception, so would always match
+        my ($message) = split /\n/, $@;
+        like( $message, $expected_exception, "$test_name: says why" );
+    } else {
+        ok( $lived, "$test_name: lives" ) or diag "died: $@";
+        is( scalar @results, $expected_results_count, "$test_name: records $expected_results_count result(s)" );
+    }
+
+    return;
+}
+
+subtest 'ok_code_audit([invalid args])' => sub {
+    my @cases = (
+        {   test_name          => 'unrecognized argument',
+            args               => [ @base, pattern => qr/x/, colour => 'red' ],
+            expected_exception => qr/Unrecognized parameters: colour/,
+        },
+        {   test_name          => 'old test_name argument',
+            args               => [ @base, test_name => 'x', pattern => qr/x/ ],
+            expected_exception => qr/Unrecognized parameters: test_name/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
+    my @cases = (
+        {   test_name          => 'neither pattern nor rules',
+            args               => [@base],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'string pattern',
+            args               => [ @base, pattern => 'x' ],
+            expected_exception => qr/rule pattern must be a Regexp/,
+        },
+        {   test_name          => 'undef pattern is no pattern',
+            args               => [ @base, pattern => undef ],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'empty rules',
+            args               => [ @base, rules => [] ],
+            expected_exception => qr/pattern or rules is required/,
+        },
+        {   test_name          => 'rule with an unrecognized key',
+            args               => [ @base, rules => [ { pattern => qr/x/ }, { pattern => qr/y/, flags => 'i' } ] ],
+            expected_exception => qr/rule has unrecognized keys: flags/,
+        },
+        {   test_name          => 'rule without pattern',
+            args               => [ @base, rules => [ { name => 'x' } ] ],
+            expected_exception => qr/rule pattern must be a Regexp/,
+        },
+        {   test_name          => 'rule with string pattern',
+            args               => [ @base, rules => [ { pattern => 'x' } ] ],
+            expected_exception => qr/rule pattern must be a Regexp/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(directory => ?, ...)' => sub {
+    my @cases = (
+        {   test_name          => 'no directory argument',
+            args               => [ pattern => qr/x/ ],
+            expected_exception => qr/directory is required/,
+        },
+        {   test_name          => 'empty directory list',
+            args               => [ pattern => qr/x/, directory => [] ],
+            expected_exception => qr/directory must not be an empty list/,
+        },
+        {   test_name          => 'a directory that does not exist, even among others that do',
+            args               => [ pattern => qr/x/, root => '.', directory => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
+            expected_exception => qr/directory 'fixtures\/repo\/nope' does not exist/,
+        },
+        {   test_name          => 'a file given as a directory',
+            args               => [ pattern => qr/x/, root => '.', directory => 'fixtures/repo/lib/Dirty.pm' ],
+            expected_exception => qr/directory 'fixtures\/repo\/lib\/Dirty\.pm' is not a directory/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(root => ?, ...)' => sub {
+    my @cases = (
+        {   test_name          => 'a root that does not exist',
+            args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
+            expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
+        },
+        {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
+            args                    => [ pattern => qr/x/, directory => 'lib' ],
+            ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
+            expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(...) on an unreadable file' => sub {
+    my $unreadable_dir = Path::Tiny->tempdir;
+    my $unreadable     = $unreadable_dir->child('Secret.pm')->touch;
+    $unreadable->chmod(0000);
+    plan skip_all => 'an unreadable file stays readable here, as for root or on Windows' if -r $unreadable;
+
+    my $permission_denied = do { local $! = EACCES; "$!" };
+    my @cases             = (
+        {   test_name          => 'a file it cannot read',
+            args               => [ root => $unreadable_dir, pattern => qr/File::Temp/, directory => '.' ],
+            expected_exception => qr/\Q$unreadable\E.*\Q$permission_denied\E/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};
+
+subtest 'ok_code_audit([valid args])' => sub {
+    my @cases = (
+        {   test_name              => 'a pattern that matches nothing',
+            args                   => [ @base, pattern => qr/never appears anywhere/ ],
+            expected_results_count => 1,
+        },
+        {   test_name              => 'pattern and rules together',
+            args                   => [ @base, pattern => qr/never appears/, rules => [ { pattern => qr/nor does this/ } ] ],
+            expected_results_count => 1,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_args_validation(%$_) for @cases;
+};

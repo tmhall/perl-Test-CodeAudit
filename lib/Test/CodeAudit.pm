@@ -1,0 +1,499 @@
+package Test::CodeAudit;
+
+use 5.010;
+use strict;
+use warnings;
+use re qw(is_regexp regexp_pattern);
+
+our $VERSION = '0.01';
+
+BEGIN {
+    # Export assertion by default, like Test::More
+    our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
+}
+
+use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
+use Carp qw(confess);
+use File::Find ();
+use Path::Tiny qw(path);
+use Test::Builder;
+
+# Start dir. Caller file names recorded relative to it at compile time,
+# so still resolve after test chdirs.
+my $CWD_AT_START = Path::Tiny->cwd;
+
+# Root markers, in priority order, and test dirs whose parent is root when
+# no marker. Public for tests and tools; not exported.
+sub ROOT_MARKERS {
+    my @vcs_markers = qw(.git);
+    my @build_files = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
+    return ( @vcs_markers, @build_files );
+}
+sub TEST_DIRS { return qw(t xt qa) }
+
+sub ok_code_audit {
+    my %args = @_;
+
+    my $given_root    = delete $args{root};
+    my $directory     = delete $args{directory} // confess 'directory is required';
+    my $exclude_paths = delete $args{exclude_paths};
+    my $include_exts  = delete $args{include_exts};
+    my $exclude_exts  = delete $args{exclude_exts};
+    my $pattern       = delete $args{pattern};
+    my $rules         = delete $args{rules};
+    my $name          = delete $args{name};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+
+    my $root           = _process_root($given_root);
+    my @directories    = _process_directories( $directory, $root );
+    my %excluded_paths = _process_exclude_paths( $exclude_paths, $root );
+    my $included_exts  = _process_exts($include_exts);
+    my $excluded_exts  = _process_exts($exclude_exts);
+    my @rules          = _process_rules( $rules, $pattern );
+    my $test_name      = _process_name( $name, \@rules );
+
+    # Files to audit, sorted, no dups: under dirs, minus excluded paths,
+    # filtered by extension
+    my @files = do {
+        my %found;
+
+        my $wanted = sub {
+            my $path = path($File::Find::name);
+            if ( $excluded_paths{$path} ) {
+                $File::Find::prune = 1 if $path->is_dir;
+                return;
+            }
+
+            return unless $path->is_file;
+
+            # No extension: matches no listed one
+            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
+            $ext //= '';
+            return if $included_exts && !$included_exts->{$ext};
+            return if $excluded_exts && $excluded_exts->{$ext};
+
+            $found{$path} = $path;
+        };
+
+        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$_" ) for @directories;
+
+        map { $found{$_} } sort keys %found;
+    };
+
+    # Files matching a rule, with rule names. Unreadable file dies.
+    my @matches = do {
+        my @found;
+
+        for my $file (@files) {
+            my $text   = $file->slurp_raw;
+            my @broken = map { $_->{name} } grep { $text =~ $_->{pattern} } @rules;
+            next unless @broken;
+
+            my $display = $root->subsumes($file) ? $file->relative($root) : $file;
+            push @found, { display => $display, rules => \@broken };
+        }
+
+        @found;
+    };
+
+    # Called directly by test, like ok(): default Level reports caller's
+    # file and line
+    my $tb = Test::Builder->new;
+    my $ok = $tb->ok( !@matches, $test_name );
+
+    # Failed: how many files matched what, then each file, with the rules it
+    # broke when more than one rule
+    if ( !$ok ) {
+        my ( $matching, @listed );
+
+        if ( @rules == 1 ) {
+            $matching = $rules[0]{name};
+            @listed   = map { $_->{display} } @matches;
+        } else {
+            $matching = '1 or more of ' . @rules . ' rules';
+            @listed   = map { "$_->{display}: " . join '; ', @{ $_->{rules} } } @matches;
+        }
+
+        my $files  = @files == 1 ? 'file' : 'files';
+        my $under  = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
+        my $header = sprintf '  %d of %d %s under %s match %s:', scalar @matches, scalar @files, $files, $under, $matching;
+
+        $tb->diag( join "\n", $header, map {"    $_"} @listed );
+    }
+
+    return $ok;
+}
+
+# Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
+# calling file. Relative root resolves against calling file's dir.
+sub _process_root {
+    my ($given_root) = @_;
+
+    # Empty root = none, so TEST_CODEAUDIT_ROOT= unsets it
+    my $given = $given_root // $ENV{TEST_CODEAUDIT_ROOT} // '';
+    my $root  = length $given ? path($given) : undef;
+
+    if ( !$root || !$root->is_absolute ) {
+        # File that called ok_code_audit, per $Test::Builder::Level: wrapper
+        # raises level, gets its caller. Capped at outermost caller.
+        my $caller_file = do {
+            my $level = $Test::Builder::Level || 1;
+
+            while ( $level > 1 && !caller $level ) {
+                $level--;
+            }
+
+            path( ( caller $level )[1] )->absolute($CWD_AT_START);
+        };
+
+        # Not a file in string eval
+        if ( !$caller_file->is_file ) {
+            confess $root
+                ? "cannot resolve root '$root': the calling file is unknown, so give an absolute root"
+                : 'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
+        }
+
+        my $caller_dir = $caller_file->parent->realpath;
+
+        if ($root) {
+            # Relative root: resolve against calling file's dir
+            $root = $caller_dir->child($root);
+        } else {
+            # Find repo root in or above calling file's dir
+            my @caller_dir_to_rootdir = ($caller_dir);
+
+            while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
+                push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
+            }
+
+            # Candidates, best first: dirs with each marker, in marker order,
+            # nearest first; then parent of outermost test dir
+            my @candidates;
+
+            for my $marker ( ROOT_MARKERS() ) {
+                push @candidates, grep { $_->child($marker)->exists } @caller_dir_to_rootdir;
+            }
+
+            my %test_dirs = map { $_ => 1 } TEST_DIRS();
+            my ($outermost_test_dir) = grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
+            push @candidates, $outermost_test_dir->parent if defined $outermost_test_dir;
+
+            $root = $candidates[0]
+                // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
+        }
+    }
+
+    if ( !$root->is_dir ) {
+        confess "root '$root' is not a directory";
+    }
+
+    return $root->realpath;
+}
+
+# Dirs to search, as real paths, relative to root or absolute. Missing or
+# not a dir: bug in test file, so die.
+sub _process_directories {
+    my ( $directory, $root ) = @_;
+
+    my @given = ref $directory eq 'ARRAY' ? @$directory : ($directory)
+        or confess 'directory must not be an empty list';
+
+    my @directories;
+
+    for my $given (@given) {
+        my $path = path($given)->absolute($root);
+        confess "directory '$given' does not exist ($path)"     if !$path->exists;
+        confess "directory '$given' is not a directory ($path)" if !$path->is_dir;
+        push @directories, $path->realpath;
+    }
+
+    return @directories;
+}
+
+# Paths to skip, as set of real paths, relative to root or absolute.
+# Missing path kept as is; never matches.
+sub _process_exclude_paths {
+    my ( $exclude_paths, $root ) = @_;
+    return unless defined $exclude_paths;
+
+    my @paths = map { path($_)->absolute($root) } @$exclude_paths;
+    return map { ( $_->exists ? $_->realpath : $_ ) => 1 } @paths;
+}
+
+# Extension list as set, leading dots stripped; undef if not given
+sub _process_exts {
+    my ($exts) = @_;
+    return unless defined $exts;
+    return { map { $_ => 1 } map {/\A\.?(.*)\z/s} @$exts };
+}
+
+# Rules: pattern first, as a rule, then rules arg. At least one.
+sub _process_rules {
+    my ( $rules, $pattern ) = @_;
+    my @given = ( ( defined $pattern ? { pattern => $pattern } : () ), @{ $rules // [] } );
+    confess 'pattern or rules is required' unless @given;
+    return map { _rule($_) } @given;
+}
+
+# Test name: name arg, else rule's name if one rule, else rule count
+sub _process_name {
+    my ( $name, $rules ) = @_;
+
+    return $name if defined $name;
+    return @$rules == 1 ? "code audit: $rules->[0]{name}" : 'code audit: ' . @$rules . ' rules';
+}
+
+# One rule, as { name (default: pattern), pattern (with /m) }
+sub _rule {
+    my ($given) = @_;
+    my %rule = %$given;
+
+    my $pattern = delete $rule{pattern};
+    my $name    = delete $rule{name};
+
+    confess "rule has unrecognized keys: @{[ sort keys %rule ]}" if keys %rule;
+    confess 'rule pattern must be a Regexp (qr//)' unless is_regexp($pattern);
+
+    return { name => $name // "$pattern", pattern => _with_m($pattern) };
+}
+
+# Add /m unless present; keep other modifiers
+sub _with_m {
+    my ($re) = @_;
+    my ( $pattern, $modifiers ) = regexp_pattern($re);
+    return $re if $modifiers =~ /m/;
+    confess "unexpected modifiers '$modifiers' on $re"
+        unless $modifiers =~ /\A[a-z]*\z/;
+
+    ## no critic (BuiltinFunctions::ProhibitStringyEval)
+    # $pattern interpolated as variable, not code; only checked modifier
+    # letters enter source
+    my $with_m = eval "qr/\$pattern/${modifiers}m";
+    ## use critic
+    confess "could not add /m to $re: $@" unless defined $with_m;
+    return $with_m;
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+Test::CodeAudit - Grep-style code audits as tests
+
+=head1 SYNOPSIS
+
+    # t/code-audit.t
+    use Test::More;
+    use Test::CodeAudit;
+
+    ok_code_audit(
+        name         => 'Never use the smartmatch operator in lib/',
+        pattern      => qr{^(?=.*~~)(?!\s*#)},
+        directory    => 'lib',
+        include_exts => [qw(pm pl)],
+    ) or diag 'Do not use smartmatch. It has been deprecated since Perl 5.38.';
+
+    ok_code_audit(
+        name          => 'Always use safe_fork() over fork()',
+        pattern       => qr{^(?!\s*#)(?!.*safe_fork exception).*\bfork\(\)},
+        directory     => [ 'lib', 'bin' ],
+        exclude_paths => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
+    ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
+
+    ok_code_audit(
+        name      => 'tests make their temp directories with temp_dir',
+        directory => 't',
+        rules     => [
+            {   name    => 'Path::Tiny->tempdir or ->tempfile',
+                pattern => qr/\bPath::Tiny\s*->\s*temp(?:dir|file)\b/,
+            },
+            {   name    => 'File::Temp',
+                pattern => qr/\bFile::Temp\b/,
+            },
+        ],
+    ) or diag 'Use temp_dir() from our test library instead.';
+
+    done_testing;
+
+=head1 DESCRIPTION
+
+Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
+file. Each call to L</ok_code_audit> searches one or more directories, matches
+a pattern against each file's whole text, and records one test result: a pass
+when no file matches, or a failure listing every file that does.
+
+It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
+text must not appear here". It does not parse Perl, needs only core modules and
+L<Path::Tiny>, and runs on Perl 5.10 and later.
+
+Because a pattern sees the whole file, one regex can express a ban, a ban with
+an opt-out comment (a negative lookahead), or a requirement: a pattern that
+matches files I<missing> something, such as
+C<\A(?=#!.*perl)(?!.*use\s+strict)> with C</s>.
+
+=head1 FUNCTIONS
+
+=head2 ok_code_audit
+
+    ok_code_audit(%arguments) or diag $explanation;
+
+Exported by default. Like L<Test::More>'s C<ok>, it records one test result
+and returns true if no file matched, false otherwise. Put the explanation in
+an C<or diag> after the call, so it prints only on failure.
+
+Arguments:
+
+=over 4
+
+=item root
+
+The repository root for this call: an absolute path, or one relative to the
+calling file's directory, so C<root =E<gt> '..'> in F<t/code-audit.t> is the
+directory above F<t/>. Without it, the root is found as L</ROOT> describes.
+
+=item directory
+
+Required. A path, or an array reference of paths, to search recursively:
+strings, or objects that stringify, such as L<Path::Tiny>. Relative paths
+resolve against the root. Several directories still give one test result.
+
+=item exclude_paths
+
+An array reference of files or directories to skip, relative to the root or
+absolute. An excluded directory is not searched.
+
+=item include_exts
+
+An array reference of extensions, with or without the leading dot. Only files
+with these extensions are searched.
+
+=item exclude_exts
+
+An array reference of extensions. Files with these extensions are skipped.
+With neither C<include_exts> nor C<exclude_exts>, every file is searched.
+Binary files are not detected, so exclude them yourself.
+
+=item pattern
+
+A compiled regular expression (C<qr//>), matched against each file's whole
+text. C</m> is added if missing, so C<^> and C<$> match at line boundaries;
+other modifiers are kept. A C<pattern> is a rule with only this pattern, put
+first in C<rules>.
+
+=item rules
+
+An array reference of rules, each a hash reference with a C<pattern> (a
+C<qr//>, given C</m> as above) and an optional C<name>, which defaults to the
+pattern. A file fails if any rule matches, and the output names the rules each
+file broke. Use it when one policy can be broken several ways. At least one
+rule, or a C<pattern>, is required.
+
+=item name
+
+The test name. Defaults to C<code audit: E<lt>rule nameE<gt>> for one rule,
+or C<code audit: E<lt>nE<gt> rules>.
+
+=back
+
+A mistake in the arguments is a bug in the test file, so the call dies
+(C<confess>) instead of failing, before anything is searched. Mistakes include
+an unrecognized argument, a root that cannot be found or is not a directory, a
+C<directory> that is missing, does not exist or is not a directory, no
+C<pattern> or C<rules>, a pattern that is not a C<qr//>, and a rule with an
+unrecognized key.
+
+=head2 ROOT_MARKERS
+
+  my @markers = Test::CodeAudit::ROOT_MARKERS();
+
+The files or directories that mark a repository root, in priority order:
+F<.git>, then F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and
+F<MANIFEST>. See L</ROOT>. Not exported.
+
+=head2 TEST_DIRS
+
+  my @dirs = Test::CodeAudit::TEST_DIRS();
+
+The test directories whose parent is the root when there is no root marker.
+See L</ROOT>. Not exported.
+
+=head1 ROOT
+
+Relative paths in C<directory> and C<exclude_paths> resolve against the
+repository root, never the current directory, so a test gives the same result
+wherever C<prove> runs. The root is the first of these that applies:
+
+=over 4
+
+=item 1.
+
+The C<root> argument.
+
+=item 2.
+
+The C<TEST_CODEAUDIT_ROOT> environment variable, read like C<root>. Set it to
+an absolute path to fix the root for a whole test suite.
+
+=item 3.
+
+A root marker: for each marker in L</ROOT_MARKERS> order, the nearest
+directory at or above the calling file that has it. The first marker found
+wins, so the nearest F<.git> (a directory, or a file in worktrees and
+submodules) beats a nearer build file, and F<Makefile.PL> beats a nearer
+F<dist.ini>.
+
+=item 4.
+
+The parent of the outermost test directory (L</TEST_DIRS>) on the calling
+file's path.
+
+=back
+
+The calling file is the one that called C<ok_code_audit>. A wrapper that
+raises C<$Test::Builder::Level> by one makes it the wrapper's caller, as it
+does for the failure's file and line.
+
+Every call needs a root, even with only absolute paths, because listed files
+are shown relative to it. If no root is found, the call dies.
+
+=head1 OUTPUT
+
+A passing call prints only C<ok N - name>. A failing call lists each matching
+file relative to the root, followed by your C<or diag>:
+
+    not ok 2 - Always use safe_fork() over fork()
+    #   Failed test 'Always use safe_fork() over fork()'
+    #   at t/code-audit.t line 17.
+    #   2 of 143 files under lib, bin match (?^:...):
+    #     bin/nightly.pl
+    #     lib/Worker/Pool.pm
+
+With more than one rule, each file is followed by the rules it broke:
+
+    #   2 of 87 files under t match 1 or more of 2 rules:
+    #     t/legacy.t: Path::Tiny->tempdir or ->tempfile; File::Temp
+    #     t/lib/Helper.pm: File::Temp
+
+Line numbers are not reported; search the file for the pattern. A file that
+cannot be read makes the call die, naming the file.
+
+An audit with no files to search passes: the rule still holds, and will catch
+a file added later.
+
+=head1 SEE ALSO
+
+L<Perl::Critic>, L<Test::More>, L<Test::Builder>
+
+=head1 AUTHOR
+
+Miller Hall
+
+=head1 COPYRIGHT AND LICENSE
+
+This library is free software; you can redistribute it and/or modify it under
+the same terms as Perl itself.
+
+=cut
