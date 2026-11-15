@@ -25,11 +25,16 @@ my $CWD_AT_START = Path::Tiny->cwd;
 # Root markers, in priority order, and test dirs whose parent is root when
 # no marker. Public for tests and tools; not exported.
 sub ROOT_MARKERS {
-    my @vcs_markers = qw(.git);
     my @build_files = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
-    return ( @vcs_markers, @build_files );
+    return ( VCS_ROOT_MARKERS(), @build_files );
 }
 sub TEST_DIRS { return qw(t xt qa) }
+
+# Version-control dirs, never searched below a given dir. Kept apart by
+# where they live: once at repo root, so they mark it; or in every dir (CVS,
+# .svn before Subversion 1.7), so the nearest is never the root.
+sub VCS_ROOT_MARKERS      { return qw(.git .hg .bzr) }
+sub VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
 
 sub ok_code_audit {
     my %args = @_;
@@ -54,39 +59,12 @@ sub ok_code_audit {
     my @rules          = _process_rules( $pattern, $rules, defined $name );
     my $test_name      = _process_name( $name, \@rules );
 
-    # Files to audit, sorted, no dups: under dirs, minus excluded paths,
-    # filtered by extension
-    my @files = do {
-        my %found;
-
-        my $wanted = sub {
-            my $path = path($File::Find::name);
-
-            if ( $excluded_paths{$path} ) {
-                if ( $path->is_dir ) {
-                    $File::Find::prune = 1;
-                }
-                return;
-            }
-
-            return if !$path->is_file;
-
-            # No extension: matches no listed one
-            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
-            $ext //= '';
-
-            return if $included_exts && !$included_exts->{$ext};
-            return if $excluded_exts && $excluded_exts->{$ext};
-
-            $found{$path} = $path;
-        };
-
-        for my $dir (@directories) {
-            File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
-        }
-
-        map { $found{$_} } sort keys %found;
-    };
+    my @files = _find_files(
+        directories    => \@directories,
+        excluded_paths => \%excluded_paths,
+        included_exts  => $included_exts,
+        excluded_exts  => $excluded_exts,
+    );
 
     # Files matching a rule, with the rules they match. Unreadable file dies.
     my @matches = do {
@@ -343,6 +321,55 @@ sub _process_name {
     return $name;
 }
 
+# Files to audit, sorted, no dups: under dirs, minus excluded paths and
+# version control found below them, filtered by extension
+sub _find_files {
+    my %args = @_;
+
+    my $directories    = delete $args{directories};
+    my $excluded_paths = delete $args{excluded_paths};
+    my $included_exts  = delete $args{included_exts};
+    my $excluded_exts  = delete $args{excluded_exts};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+
+    my %found;
+    my %is_vcs_dir   = map { $_ => 1 } VCS_ROOT_MARKERS(), VCS_DIRS_IN_EVERY_DIR();
+    my %is_given_dir = map { $_ => 1 } @$directories;
+
+    my $wanted = sub {
+        my $path = path($File::Find::name);
+
+        # Version control: not code, unless given as a dir to search.
+        # A .git file, as in worktrees, too.
+        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given_dir{$path};
+
+        if ( $excluded_paths->{$path} || $is_vcs ) {
+            if ( $path->is_dir ) {
+                $File::Find::prune = 1;
+            }
+            return;
+        }
+
+        return if !$path->is_file;
+
+        # No extension: matches no listed one
+        my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
+        $ext //= '';
+
+        return if $included_exts && !$included_exts->{$ext};
+        return if $excluded_exts && $excluded_exts->{$ext};
+
+        $found{$path} = $path;
+    };
+
+    for my $dir (@$directories) {
+        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
+    }
+
+    return map { $found{$_} } sort keys %found;
+}
+
 1;
 
 __END__
@@ -430,6 +457,13 @@ The calling file (see L</ROOT>) is never searched, even when it is under a
 C<directory>: it holds the audit's own patterns, names and explanations, so it
 would match itself.
 
+Version-control directories (L</VCS_ROOT_MARKERS> and
+L</VCS_DIRS_IN_EVERY_DIR>) found below a C<directory> are not
+searched, wherever they appear, so an audit of the whole repository doesn't
+read F<.git>. A F<.git> file, as in worktrees and submodules, is skipped too. A
+version-control directory given as the C<directory> itself is searched, since
+you asked for it.
+
 =item exclude_paths
 
 An array reference of files or directories to skip, relative to the root or
@@ -486,7 +520,8 @@ pattern that is not a C<qr//>, and a rule with an unrecognized key.
   my @markers = Test::CodeAudit::ROOT_MARKERS();
 
 The files or directories that mark a repository root, in priority order:
-F<.git>, then F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and
+the version-control directories in L</VCS_ROOT_MARKERS> (F<.git>, F<.hg>,
+F<.bzr>), then F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and
 F<MANIFEST>. See L</ROOT>. Not exported.
 
 =head2 TEST_DIRS
@@ -495,6 +530,23 @@ F<MANIFEST>. See L</ROOT>. Not exported.
 
 The test directories whose parent is the root when there is no root marker.
 See L</ROOT>. Not exported.
+
+=head2 VCS_ROOT_MARKERS
+
+  my @names = Test::CodeAudit::VCS_ROOT_MARKERS();
+
+Version-control directories kept once, at the top of a repository: F<.git>,
+F<.hg> and F<.bzr>. They come first in L</ROOT_MARKERS>, and are not searched
+below a C<directory>. Not exported.
+
+=head2 VCS_DIRS_IN_EVERY_DIR
+
+  my @names = Test::CodeAudit::VCS_DIRS_IN_EVERY_DIR();
+
+Version-control directories that can appear in every directory of a checkout:
+F<CVS>, and F<.svn> before Subversion 1.7. They are not searched below a
+C<directory>, but are not root markers, because the nearest one would be the
+calling file's own directory. Not exported.
 
 =head1 ROOT
 
