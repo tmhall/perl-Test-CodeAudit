@@ -286,15 +286,15 @@ Test::CodeAudit - Grep-style code audits as tests
 =head1 SYNOPSIS
 
     # t/code-audit.t
-    use Test::More;
+    use Test::More tests => 3;
     use Test::CodeAudit;
 
     ok_code_audit(
-        name         => 'Never use the smartmatch operator in lib/',
-        pattern      => qr{^(?=.*~~)(?!\s*#)},
+        name         => 'Load JSON through My::JSON, not JSON::XS',
+        pattern      => qr{^\s*use\s+JSON::XS\b},
         directory    => 'lib',
         include_exts => [qw(pm pl)],
-    ) or diag 'Do not use smartmatch. It has been deprecated since Perl 5.38.';
+    ) or diag 'Use My::JSON, which sets our encoding defaults.';
 
     ok_code_audit(
         name          => 'Always use safe_fork() over fork()',
@@ -315,8 +315,6 @@ Test::CodeAudit - Grep-style code audits as tests
             },
         ],
     ) or diag 'Use temp_dir() from our test library instead.';
-
-    done_testing;
 
 =head1 DESCRIPTION
 
