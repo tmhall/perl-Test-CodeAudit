@@ -56,8 +56,14 @@ sub ok_code_audit {
     my %excluded_paths = _process_exclude_paths( $exclude_paths, $root, $calling_file );
     my $included_exts  = _process_exts($include_exts);
     my $excluded_exts  = _process_exts($exclude_exts);
-    my @rules          = _process_rules( $pattern, $rules, defined $name );
-    my $test_name      = _process_name( $name, \@rules );
+
+    my @rules = _process_rules(
+        pattern       => $pattern,
+        rules         => $rules,
+        is_test_named => defined $name,
+    );
+
+    my $test_name = _process_name( $name, \@rules );
 
     my @files = _find_files(
         directories    => \@directories,
@@ -253,7 +259,13 @@ sub _process_exts {
 # Unnamed rule named for its pattern, unless test named: pattern may hold
 # a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
-    my ( $given_pattern, $given_rules, $is_test_named ) = @_;
+    my %args = @_;
+
+    my $given_pattern = delete $args{pattern};
+    my $given_rules   = delete $args{rules};
+    my $is_test_named = delete $args{is_test_named};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my @given = ( ( defined $given_pattern ? { pattern => $given_pattern } : () ), @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
