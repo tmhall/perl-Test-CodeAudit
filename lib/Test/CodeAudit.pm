@@ -286,7 +286,7 @@ Test::CodeAudit - Grep-style code audits as tests
 =head1 SYNOPSIS
 
     # t/code-audit.t
-    use Test::More;
+    use Test::More tests => 3;
     use Test::CodeAudit;
 
     ok_code_audit(
@@ -315,8 +315,6 @@ Test::CodeAudit - Grep-style code audits as tests
             },
         ],
     ) or diag 'Use temp_dir() from our test library instead.';
-
-    done_testing;
 
 =head1 DESCRIPTION
 
