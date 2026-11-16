@@ -40,7 +40,7 @@ private_name_regex = _(?!build_)\w+
 # Explicit test plans count their subtests
 [-ValuesAndExpressions::ProhibitMagicNumbers]
 
-# The distribution is versioned by App::perlc alone
+# The module carries the version; Makefile.PL and the tests have none
 [-Modules::RequireVersionVar]
 
 # Postfix dereference needs Perl 5.24, and MIN_PERL_VERSION is 5.010
