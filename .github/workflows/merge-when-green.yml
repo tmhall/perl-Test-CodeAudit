@@ -1,0 +1,123 @@
+name: merge-when-green
+
+# Merge a reviewed pull request once every other workflow on its commit has
+# passed, when the merge-when-green label is on it.  The label is the go-ahead
+# for the commit it was added to: a push removes it, and cancels a merge still
+# waiting.  For private repositories on GitHub's free plan, where the native
+# auto-merge is not available.
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  actions: read
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.event.action == 'labeled' && github.event.label.name == 'merge-when-green'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # A push to the pull request cancels this job, through unlabel below
+    concurrency:
+      group: merge-when-green-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      # Event values are passed through env, never interpolated into the script.
+      # MERGE_TOKEN, if set, makes the merge start the workflows that run on
+      # push to the default branch; github.token does not.
+      - name: Wait for the other workflows, then merge
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SELF: ${{ github.workflow }}
+        run: |
+          comment() {
+              gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$1"
+          }
+
+          # Every other workflow run on the reviewed commit: name, status, conclusion.
+          # All must be finished on two polls in a row: the label also starts
+          # runs, which may not be listed yet on the first.
+          settled=0
+          while :; do
+              runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
+                  --jq '.workflow_runs[] | select(.name != env.SELF) | [.name, .status, (.conclusion // "")] | @tsv')
+
+              failed=$(awk -F'\t' '$2 == "completed" && $3 != "success" && $3 != "skipped" && $3 != "neutral" { print "- " $1 ": " $3 }' <<<"$runs")
+              pending=$(awk -F'\t' '$2 != "completed"' <<<"$runs")
+
+              if [ -n "$failed" ]; then
+                  comment "Not merged: a check on ${HEAD_SHA:0:7} did not pass.
+          $failed"
+                  exit 1
+              fi
+
+              # None yet: their runs may not have been created
+              if [ -n "$runs" ] && [ -z "$pending" ]; then
+                  settled=$((settled + 1))
+                  [ "$settled" -ge 2 ] && break
+              else
+                  settled=0
+              fi
+
+              sleep 30
+          done
+
+          # The label may have come off while waiting
+          if ! gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels \
+                  --jq '.labels[].name' | grep -qx merge-when-green; then
+              echo "The merge-when-green label was removed, so not merging."
+              exit 0
+          fi
+
+          # Only the reviewed commit: refused if the branch has moved on
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$HEAD_SHA"
+
+          # A merge by github-actions doesn't close the issues it links, as
+          # with Closes #<n>, so close the ones still open
+          gh api graphql \
+              -f query='query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                      pullRequest(number: $number) {
+                          closingIssuesReferences(first: 20) { nodes { number state } }
+                      }
+                  }
+              }' \
+              -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" \
+              --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.state == "OPEN") | .number' |
+              while read -r issue; do
+                  gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "Closed by #$PR_NUMBER, merged by merge-when-green."
+              done
+
+  unlabel:
+    if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'merge-when-green')
+    runs-on: ubuntu-latest
+
+    # Shares merge's group, so it cancels a merge still waiting
+    concurrency:
+      group: merge-when-green-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Remove the label, as new commits need a review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The event's labels may be stale: an earlier push may have removed it
+          if ! gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels \
+                  --jq '.labels[].name' | grep -qx merge-when-green; then
+              exit 0
+          fi
+
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label merge-when-green
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --body "Removed merge-when-green: ${HEAD_SHA:0:7} was pushed after it was added. Add it again once the new commits are reviewed."
