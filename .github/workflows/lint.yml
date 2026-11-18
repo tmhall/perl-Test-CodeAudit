@@ -1,0 +1,43 @@
+name: lint
+
+# perltidy and Perl::Critic in one job: each takes well under a minute, and a
+# job is billed in whole minutes
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    # A push cancels the check of the commit before it
+    concurrency:
+      group: lint-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The versions are pinned in tools/tidy-check and tools/critic-check,
+      # since perltidy's output changes between releases, and new Perl::Critic
+      # releases add and change policies
+      - name: Install Perl::Tidy and Perl::Critic
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cpanminus
+          cpanm --notest --local-lib "$HOME/perl5" \
+              "Perl::Tidy@$(tools/tidy-check --version)" \
+              "Perl::Critic@$(tools/critic-check --version)"
+          echo "$HOME/perl5/bin" >> "$GITHUB_PATH"
+          echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
+
+      - name: Check that every Perl file is tidy
+        run: tools/tidy-check
+
+      # Runs even when the formatting fails, so both are reported at once
+      - name: Check the Perl files against .perlcriticrc
+        if: ${{ !cancelled() }}
+        run: tools/critic-check

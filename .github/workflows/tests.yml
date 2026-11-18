@@ -1,39 +1,36 @@
 name: tests
 
+# Each push to a pull request tests the oldest and latest Perls.  The
+# merge-when-green label adds the Perls in between, on the same commit, and
+# merge-when-green waits for them.
+
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
   tests:
+    if: github.event.action != 'labeled' || github.event.label.name == 'merge-when-green'
     runs-on: ubuntu-latest
+
+    # A push cancels the tests of the commit before it.  Each leg of a labeled
+    # run is in a group of its own, so nothing cancels it: merge-when-green
+    # would take a cancelled run on its commit for a failure.  Every group
+    # names the leg, or the legs of one run would cancel each other.
+    concurrency:
+      group: ${{ github.event.action == 'labeled' && format('tests-{0}-{1}', github.run_id, matrix.perl) || format('tests-pr-{0}-{1}', github.event.pull_request.number, matrix.perl) }}
+      cancel-in-progress: true
+
     strategy:
       # Every Perl reports, so one failure doesn't hide another
       fail-fast: false
       matrix:
-        # MIN_PERL_VERSION in Makefile.PL, then every stable release
-        perl:
-          - '5.10'
-          - '5.12'
-          - '5.14'
-          - '5.16'
-          - '5.18'
-          - '5.20'
-          - '5.22'
-          - '5.24'
-          - '5.26'
-          - '5.28'
-          - '5.30'
-          - '5.32'
-          - '5.34'
-          - '5.36'
-          - '5.38'
-          - '5.40'
-          - 'latest'
+        # MIN_PERL_VERSION in Makefile.PL and the latest release, then every
+        # stable release in between on the label
+        perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40"]' || '["5.10", "latest"]') }}
     name: perl ${{ matrix.perl }}
     steps:
       - uses: actions/checkout@v4

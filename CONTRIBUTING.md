@@ -50,7 +50,7 @@ Tidy files in place from the repository root:
 perltidy -b -bext=/ lib/Test/CodeAudit.pm
 ```
 
-`tools/tidy-check` lists every tracked Perl file that is not tidy. The `perltidy` check runs it on pull requests and on pushes to `main`.
+`tools/tidy-check` lists every tracked Perl file that is not tidy. The `lint` check runs it on pull requests.
 
 ## Perl::Critic
 
@@ -60,7 +60,7 @@ Perl code must pass perlcritic with the repository's `.perlcriticrc`, on the sam
 cpanm Perl::Critic@$(tools/critic-check --version)
 ```
 
-`tools/critic-check` lists each violation with its file, line and policy. Fix the code, or change `.perlcriticrc` in the same pull request when a policy does not fit, with a comment saying why. The `perlcritic` check runs it on pull requests and on pushes to `main`.
+`tools/critic-check` lists each violation with its file, line and policy. Fix the code, or change `.perlcriticrc` in the same pull request when a policy does not fit, with a comment saying why. The `lint` check runs it on pull requests, after the perltidy check.
 
 ## Local hooks
 
