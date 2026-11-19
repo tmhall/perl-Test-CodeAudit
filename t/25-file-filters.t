@@ -11,7 +11,7 @@ use Test::More;
 use Test::CodeAudit;
 
 use lib "$FindBin::Bin/lib";
-use Local::ListedFiles qw(listed_files);
+use Local::Diag qw(files_listed_in_diag);
 
 # Which files audit searches: dirs, extensions, exclusions.
 #
@@ -47,7 +47,7 @@ sub ok_code_audit_file_filters {
     if ( defined $expected_diag ) {
         is( $result->{diag}, $expected_diag, "$test_name: says why" );
     } else {
-        my @listed = listed_files( $result->{diag} );
+        my @listed = files_listed_in_diag( $result->{diag} );
         is_deeply( \@listed, $expected_files, "$test_name: lists the files searched" );
     }
 

@@ -1,23 +1,23 @@
-package Local::ListedFiles;
+package Local::Diag;
 
 use 5.010;
 use strict;
 use warnings;
 
 BEGIN {
-    our @EXPORT_OK = qw(listed_files);
+    our @EXPORT_OK = qw(files_listed_in_diag);
 }
 
 use Exporter 5.57 qw(import);
 
 # Files a failing ok_code_audit lists, in order: each indented four spaces,
 # followed by ": " and the rules it broke when there is more than one rule
-sub listed_files {
+sub files_listed_in_diag {
     my ($diag) = @_;
 
-    my @listed_files = map { /\A [ ]{4} (.+?) (?: :[ ] | \z )/x ? $1 : () } split /\n/, $diag;
+    my @files_listed_in_diag = map { /\A [ ]{4} (.+?) (?: :[ ] | \z )/x ? $1 : () } split /\n/, $diag;
 
-    return @listed_files;
+    return @files_listed_in_diag;
 }
 
 1;

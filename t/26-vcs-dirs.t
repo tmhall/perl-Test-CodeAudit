@@ -11,7 +11,7 @@ use Test::More;
 use Test::CodeAudit;
 
 use lib "$FindBin::Bin/lib";
-use Local::ListedFiles qw(listed_files);
+use Local::Diag qw(files_listed_in_diag);
 
 # Version control is skipped wherever it turns up below a searched dir, but
 # searched when given as the dir itself. A git repo can't hold a .git, so
@@ -48,7 +48,7 @@ sub ok_code_audit_vcs_dirs {
 
     ok( !$result->{ok}, "$test_name: fails" );
 
-    my @listed = listed_files( $result->{diag} );
+    my @listed = files_listed_in_diag( $result->{diag} );
     is_deeply( \@listed, $expected_files, "$test_name: lists the files searched" );
 
     return;
