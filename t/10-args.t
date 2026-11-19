@@ -41,16 +41,17 @@ sub ok_code_audit_args_validation {
         ( undef, @results ) = run_tests( sub { ok_code_audit(@$args) } );
         1;
     };
+    my $exception = $@;
 
     if ( defined $expected_exception ) {
         ok( !$lived, "$test_name: dies" );
 
         # First line only: stack trace repeats callers' args, including
         # expected_exception, so would always match
-        my ($message) = split /\n/, $@;
+        my ($message) = split /\n/, $exception;
         like( $message, $expected_exception, "$test_name: says why" );
     } else {
-        ok( $lived, "$test_name: lives" ) or diag "died: $@";
+        ok( $lived, "$test_name: lives" ) or diag "died: $exception";
         is( scalar @results, $expected_results_count, "$test_name: records $expected_results_count result(s)" );
     }
 
