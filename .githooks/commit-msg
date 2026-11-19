@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 #
-# commit-msg hook: every commit subject starts with "Issue #<number> ".
+# commit-msg hook: commit only on an issue branch, with a subject that names
+# its issue:
 #
-# On an issue branch (issue-<number>-<short-name>) the number must match the
-# branch. fixup!, squash! and amend! prefixes are allowed, and merge commits
-# are exempt, the same rules .github/workflows/issue-reference.yml applies to
+#     branch   issue-48-github-enforcement
+#     subject  Issue #48 Check branch names and commit subjects
+#
+# fixup!, squash! and amend! prefixes are allowed, and merge commits are
+# exempt, the same rules .github/workflows/issue-reference.yml applies to
 # pull requests.
 #
 # Install once per clone:  git config core.hooksPath .githooks
+# Skip once:               git commit --no-verify
 
 msg_file=$1
 
@@ -58,21 +62,20 @@ while [[ $s =~ ^(fixup|squash|amend)!\ (.*)$ ]]; do
     s=${BASH_REMATCH[2]}
 done
 
-if [[ $branch =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
-    issue=${BASH_REMATCH[1]}
-    if [[ $s =~ ^Issue\ \#$issue\ [^[:space:]] ]]; then
-        exit 0
-    fi
-    echo "commit-msg: the subject must start with 'Issue #$issue ' (from branch $branch): $subject" >&2
+if [ -z "$branch" ]; then
+    echo "commit-msg: not on a branch; commit on an issue branch such as issue-48-short-name" >&2
     exit 1
 fi
 
-if [[ $s =~ ^Issue\ \#[0-9]+\ [^[:space:]] ]]; then
-    if [ -n "$branch" ]; then
-        echo "commit-msg: warning: '$branch' is not an issue branch; name it issue-<number>-<short-name> or the pull request check will fail" >&2
-    fi
+if [[ ! $branch =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
+    echo "commit-msg: '$branch' is not an issue branch; commit on one named issue-<number>-<short-name>" >&2
+    exit 1
+fi
+issue=${BASH_REMATCH[1]}
+
+if [[ $s =~ ^Issue\ \#$issue\ [^[:space:]] ]]; then
     exit 0
 fi
 
-echo "commit-msg: the subject must start with 'Issue #<number> ': $subject" >&2
+echo "commit-msg: the subject must start with 'Issue #$issue ' (from branch $branch): $subject" >&2
 exit 1
