@@ -8,9 +8,10 @@ use FindBin ();
 use Path::Tiny qw(path);
 use Test::More;
 
+use Test::CodeAudit;
+
 use lib "$FindBin::Bin/lib";
 use Local::ListedFiles qw(listed_files);
-use Test::CodeAudit;
 
 # Which files audit searches: dirs, extensions, exclusions.
 #

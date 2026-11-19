@@ -8,9 +8,10 @@ use FindBin    ();
 use Path::Tiny ();
 use Test::More;
 
+use Test::CodeAudit;
+
 use lib "$FindBin::Bin/lib";
 use Local::ListedFiles qw(listed_files);
-use Test::CodeAudit;
 
 # Version control is skipped wherever it turns up below a searched dir, but
 # searched when given as the dir itself. A git repo can't hold a .git, so

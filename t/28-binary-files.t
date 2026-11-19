@@ -9,9 +9,10 @@ use FindBin    ();
 use Path::Tiny ();
 use Test::More;
 
+use Test::CodeAudit;
+
 use lib "$FindBin::Bin/lib";
 use Local::ListedFiles qw(listed_files);
-use Test::CodeAudit;
 
 # exclude_binary skips a file with a NUL byte in its first 8000 bytes, as
 # git does. Files are written to a temp dir, so the byte positions are

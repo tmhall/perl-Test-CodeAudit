@@ -7,9 +7,10 @@ use Carp qw(confess);
 use FindBin ();
 use Test::More;
 
+use Test::CodeAudit;
+
 use lib "$FindBin::Bin/lib";
 use Local::ListedFiles qw(listed_files);
-use Test::CodeAudit;
 
 # Patterns written as a test file would write them
 ## no critic (RegularExpressions::RequireExtendedFormatting RegularExpressions::ProhibitFixedStringMatches)
