@@ -258,8 +258,7 @@ sub skip_reason_for_temp_dir {
     my $skip_reason;
 
     for my $dir (@dirs) {
-        my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::ROOT_MARKERS();
-        if ( defined $marker ) {
+        if ( my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::ROOT_MARKERS() ) {
             $skip_reason = "$dir, at or above the temporary directory, has $marker, so it looks like a repository root";
             last;
         }
