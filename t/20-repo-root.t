@@ -29,17 +29,6 @@ if ( my $skip_reason = skip_reason_for_temp_dir($temp_dir) ) {
 
 delete $ENV{TEST_CODEAUDIT_ROOT};
 
-sub path_in_temp_dir {
-    my ($relative) = @_;
-    return $temp_dir->child($relative);
-}
-
-sub write_file_in_temp_dir {
-    my ( $relative, $content ) = @_;
-    path_in_temp_dir($relative)->touchpath->spew_raw($content);
-    return;
-}
-
 # Unique probe names: earlier case's probe can't stand in for this one's
 my $probe_count = 0;
 
@@ -61,14 +50,22 @@ sub ok_code_audit_root_detection {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    write_file_in_temp_dir( $_, '' ) for @$tree;
+    for my $file (@$tree) {
+        write_file_in_temp_dir( $file, '' );
+    }
 
     my $probe = 'lib/probe' . ++$probe_count . '.pm';
-    write_file_in_temp_dir( "$expected_root/$probe", 'probe' ) if defined $expected_root;
+
+    if ( defined $expected_root ) {
+        write_file_in_temp_dir( "$expected_root/$probe", 'probe' );
+    }
+
+    my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
 
     # String eval: no calling file
-    my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
-    $call = "eval q{ $call; 1 } or die \$@" if $string_eval;
+    if ($string_eval) {
+        $call = "eval q{ $call; 1 } or die \$@";
+    }
 
     # die exits with \$!, which varies, so script prints exception, exits 255
     write_file_in_temp_dir( $script, <<"END_SCRIPT" );
@@ -274,4 +271,15 @@ sub skip_reason_for_temp_dir {
     }
 
     return $skip_reason;
+}
+
+sub path_in_temp_dir {
+    my ($relative) = @_;
+    return $temp_dir->child($relative);
+}
+
+sub write_file_in_temp_dir {
+    my ( $relative, $content ) = @_;
+    path_in_temp_dir($relative)->touchpath->spew_raw($content);
+    return;
 }

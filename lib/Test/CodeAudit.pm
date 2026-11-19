@@ -164,9 +164,10 @@ sub _file_calling_ok_code_audit {
         last if @caller = caller( $ok_code_audit_frame + $builder_level - 1 );
     }
 
-    my $file = path( $caller[1] )->absolute($CWD_AT_START);
+    my $caller_path  = path( $caller[1] )->absolute($CWD_AT_START);
+    my $calling_file = $caller_path->is_file ? $caller_path : undef;
 
-    return $file->is_file ? $file : undef;
+    return $calling_file;
 }
 
 # Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
@@ -258,7 +259,9 @@ sub _process_exclude_paths {
 
     push @paths, $calling_file // ();
 
-    return map { $_->realpath => 1 } @paths;
+    my %excluded_paths = map { $_->realpath => 1 } @paths;
+
+    return %excluded_paths;
 }
 
 # Extension list as set, leading dots stripped; undef if not given
@@ -336,8 +339,9 @@ sub _with_m {
         return $re;    # Nothing to do
     }
 
-    confess "unexpected modifiers '$modifiers' on $re"
-        if $modifiers !~ /\A[a-z]*\z/;
+    if ( $modifiers !~ /\A[a-z]*\z/ ) {
+        confess "unexpected modifiers '$modifiers' on $re";
+    }
 
     ## no critic (BuiltinFunctions::ProhibitStringyEval)
     # $pattern interpolated as variable, not code; only checked modifier
@@ -411,7 +415,9 @@ sub _find_files {
         File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
     }
 
-    return map { $found{$_} } sort keys %found;
+    my @files = map { $found{$_} } sort keys %found;
+
+    return @files;
 }
 
 # Binary, by git's rule: a NUL byte in the first 8000 bytes. A guess: UTF-16
@@ -424,7 +430,9 @@ sub _is_binary {
     defined( read $fh, my $head, 8000 )
         or confess "could not read '$path': $!";
 
-    return index( $head, "\0" ) >= 0;
+    my $is_binary = index( $head, "\0" ) >= 0;
+
+    return $is_binary;
 }
 
 1;
