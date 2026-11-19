@@ -37,30 +37,6 @@ for my $file ( sort keys %contents ) {
     $temp_dir->child($file)->spew_raw( $contents{$file} );
 }
 
-# Call ok_code_audit on temp dir with args, banning FORBIDDEN. Fails, saying
-# it searched expected_searched files and listing expected_files.
-sub ok_code_audit_binary_files {
-    my %args = @_;
-
-    my $test_name         = delete $args{test_name}         // confess 'test_name is required';
-    my $args              = delete $args{args}              // confess 'args is required';
-    my $expected_searched = delete $args{expected_searched} // confess 'expected_searched is required';
-    my $expected_files    = delete $args{expected_files}    // confess 'expected_files is required';
-
-    confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
-
-    my ( undef, $result )
-        = run_tests( sub { ok_code_audit( root => $temp_dir, directory => '.', pattern => qr/FORBIDDEN/, @$args ) } );
-
-    my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files/x;
-    is( $searched, $expected_searched, "$test_name: searches $expected_searched files" );
-
-    my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
-    is_deeply( \@listed, $expected_files, "$test_name: lists the matching files" );
-
-    return;
-}
-
 subtest 'ok_code_audit(exclude_binary => ?, ...)' => sub {
     my @cases = (
         {   test_name         => 'off by default: every file is searched',
@@ -82,5 +58,23 @@ subtest 'ok_code_audit(exclude_binary => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_binary_files(%$_) for @cases;
+    # Ban FORBIDDEN in temp dir. Fails, saying it searched expected_searched
+    # files and listing expected_files.
+    for my $case (@cases) {
+        my $test_name         = delete $case->{test_name}         // confess 'test_name is required';
+        my $args              = delete $case->{args}              // confess 'args is required';
+        my $expected_searched = delete $case->{expected_searched} // confess 'expected_searched is required';
+        my $expected_files    = delete $case->{expected_files}    // confess 'expected_files is required';
+
+        confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
+
+        my ( undef, $result )
+            = run_tests( sub { ok_code_audit( root => $temp_dir, directory => '.', pattern => qr/FORBIDDEN/, @$args ) } );
+
+        my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files/x;
+        is( $searched, $expected_searched, "$test_name: searches $expected_searched files" );
+
+        my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
+        is_deeply( \@listed, $expected_files, "$test_name: lists the matching files" );
+    }
 };

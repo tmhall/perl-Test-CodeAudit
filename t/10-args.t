@@ -187,7 +187,8 @@ subtest 'ok_code_audit(...) on an unreadable file' => sub {
     plan skip_all => 'an unreadable file stays readable here, as for root or on Windows' if -r $unreadable;
 
     my $permission_denied = do { local $! = EACCES; "$!" };
-    my @cases             = (
+
+    my @cases = (
         {   test_name          => 'a file it cannot read',
             args               => [ root => $unreadable_dir, pattern => qr/File::Temp/, directory => '.' ],
             expected_exception => qr/\Q$unreadable\E.*\Q$permission_denied\E/,
