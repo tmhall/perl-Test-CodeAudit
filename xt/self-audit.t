@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 5;
+use Test::More tests => 6;
 
 use Test::CodeAudit;
 
@@ -51,3 +51,11 @@ ok_code_audit(
     pattern      => qr/ \b Test::CodeAudit:: _ \w /x,
     )
     or diag 'Test behavior through ok_code_audit and what it reports, not through private subs.';
+
+ok_code_audit(
+    name         => 'test helpers in t/lib are under Local::',
+    directory    => 't/lib',
+    include_exts => ['pm'],
+    pattern      => qr/^ \s* package \s+ (?! Local:: ) \w/x,
+    )
+    or diag 'Put test helpers under Local::, which CPAN never uses, so they cannot hide a CPAN module.';
