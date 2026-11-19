@@ -20,3 +20,4 @@ t/fixtures/repo/lib/Dirty.pm
 t/fixtures/repo/lib/Legacy/Old.pm
 t/fixtures/repo/lib/Notes.txt
 xt/self-audit.t
+t/lib/Local/Diag.pm

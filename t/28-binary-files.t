@@ -5,10 +5,14 @@ use Test::Tester tests => 1;
 
 use Carp qw(confess);
 use Encode qw(encode);
+use FindBin    ();
 use Path::Tiny ();
 use Test::More;
 
 use Test::CodeAudit;
+
+use lib "$FindBin::Bin/lib";
+use Local::Diag qw(files_listed_in_diag);
 
 # exclude_binary skips a file with a NUL byte in its first 8000 bytes, as
 # git does. Files are written to a temp dir, so the byte positions are
@@ -74,7 +78,7 @@ subtest 'ok_code_audit(exclude_binary => ?, ...)' => sub {
         my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files/x;
         is( $searched, $expected_searched, "$test_name: searches $expected_searched files" );
 
-        my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
+        my @listed = files_listed_in_diag( $result->{diag} );
         is_deeply( \@listed, $expected_files, "$test_name: lists the matching files" );
     }
 };
