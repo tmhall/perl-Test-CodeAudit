@@ -4,9 +4,12 @@ use warnings;
 use Test::Tester tests => 2;
 
 use Carp qw(confess);
+use FindBin    ();
 use Path::Tiny ();
 use Test::More;
 
+use lib "$FindBin::Bin/lib";
+use Local::ListedFiles qw(listed_files);
 use Test::CodeAudit;
 
 # Version control is skipped wherever it turns up below a searched dir, but
@@ -44,7 +47,7 @@ sub ok_code_audit_vcs_dirs {
 
     ok( !$result->{ok}, "$test_name: fails" );
 
-    my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
+    my @listed = listed_files( $result->{diag} );
     is_deeply( \@listed, $expected_files, "$test_name: lists the files searched" );
 
     return;

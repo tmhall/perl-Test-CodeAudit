@@ -4,8 +4,11 @@ use warnings;
 use Test::Tester tests => 6;
 
 use Carp qw(confess);
+use FindBin ();
 use Test::More;
 
+use lib "$FindBin::Bin/lib";
+use Local::ListedFiles qw(listed_files);
 use Test::CodeAudit;
 
 # Patterns written as a test file would write them
@@ -43,7 +46,7 @@ sub ok_code_audit_matching {
     if ( defined $expected_diag ) {
         is( $result->{diag}, $expected_diag, "$test_name: diagnostics" );
     } else {
-        my @listed = map { /\A[ ]{4}([^:\s]+)/ ? $1 : () } split /\n/, $result->{diag};
+        my @listed = listed_files( $result->{diag} );
         is_deeply( \@listed, $expected_files, "$test_name: lists the matching files" );
     }
 

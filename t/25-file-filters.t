@@ -8,6 +8,8 @@ use FindBin ();
 use Path::Tiny qw(path);
 use Test::More;
 
+use lib "$FindBin::Bin/lib";
+use Local::ListedFiles qw(listed_files);
 use Test::CodeAudit;
 
 # Which files audit searches: dirs, extensions, exclusions.
@@ -44,7 +46,7 @@ sub ok_code_audit_file_filters {
     if ( defined $expected_diag ) {
         is( $result->{diag}, $expected_diag, "$test_name: says why" );
     } else {
-        my @listed = map { /\A[ ]{4}(\S+)/ ? $1 : () } split /\n/, $result->{diag};
+        my @listed = listed_files( $result->{diag} );
         is_deeply( \@listed, $expected_files, "$test_name: lists the files searched" );
     }
 
