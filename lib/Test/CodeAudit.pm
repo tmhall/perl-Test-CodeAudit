@@ -292,8 +292,9 @@ sub _process_rules {
         confess 'except requires pattern';
     }
 
-    my @given
-        = ( ( defined $given_pattern ? { pattern => $given_pattern, except => $given_except } : () ), @{ $given_rules // [] }, )
+    my @pattern_as_rule = defined $given_pattern ? { pattern => $given_pattern, except => $given_except } : ();
+
+    my @given = ( @pattern_as_rule, @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
 
     my @rules;
@@ -613,10 +614,10 @@ rule, or C<ok_code_audit: E<lt>nE<gt> rules>.
 A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
 an unrecognized argument, a root that cannot be found or is not a directory, a
-C<directory> that is missing, does not exist or is not a directory, an
-C<exclude_paths> entry that does not exist, no C<pattern> or C<rules>, a
-pattern or C<except> that is not a C<qr//>, C<except> without C<pattern>, and
-a rule with an unrecognized key.
+C<directory> that is missing or an empty list, a directory that does not exist
+or is not a directory, an C<exclude_paths> entry that does not exist, no
+C<pattern> or C<rules>, a pattern or C<except> that is not a C<qr//>,
+C<except> without C<pattern>, and a rule with an unrecognized key.
 
 =head2 ROOT_MARKERS
 
