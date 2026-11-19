@@ -8,8 +8,9 @@
 #                                (the pre-commit hook)
 #   tools/tidy-check --version   the pinned Perl::Tidy version
 #
-# Perl files are *.pm, *.pl, *.t and *.PL. Fixtures under t/fixtures/ are
-# sample code for the tests and are not checked.
+# Perl files are *.pm, *.pl and *.t, but not *.PL, whose layout is kept as
+# written so each prerequisite stays on a line of its own. Fixtures under
+# t/fixtures/ are sample code for the tests and are not checked.
 #
 # Exit status: 0 all tidy, 1 some file is not tidy, 2 perltidy is missing or
 # failed, or the arguments are wrong.
@@ -43,7 +44,7 @@ if [ "$have" != "$PERLTIDY_VERSION" ]; then
     echo "tidy-check: warning: perltidy is v${have:-unknown}, but CI uses v$PERLTIDY_VERSION; results may differ" >&2
 fi
 
-pathspec=('*.pm' '*.pl' '*.t' '*.PL' ':(exclude)t/fixtures/')
+pathspec=('*.pm' '*.pl' '*.t' ':(exclude)t/fixtures/')
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tidy-check.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
