@@ -290,22 +290,24 @@ sub _process_rules {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    # Top-level unless_ options belong to top-level pattern; alone, ignored
-    if ( defined $given_unless_file_matches && !defined $given_pattern ) {
-        confess 'unless_file_matches requires pattern';
-    }
+    # Top-level pattern as the first rule, with the unless_ options that need it
+    my @pattern_as_rule = do {
+        if ( defined $given_unless_file_matches && !defined $given_pattern ) {
+            confess 'unless_file_matches requires pattern';
+        }
 
-    if ( defined $given_unless_line_matches && !defined $given_pattern ) {
-        confess 'unless_line_matches requires pattern';
-    }
+        if ( defined $given_unless_line_matches && !defined $given_pattern ) {
+            confess 'unless_line_matches requires pattern';
+        }
 
-    my %pattern_rule = (
-        pattern             => $given_pattern,
-        unless_file_matches => $given_unless_file_matches,
-        unless_line_matches => $given_unless_line_matches,
-    );
+        my %pattern_rule = (
+            pattern             => $given_pattern,
+            unless_file_matches => $given_unless_file_matches,
+            unless_line_matches => $given_unless_line_matches,
+        );
 
-    my @pattern_as_rule = defined $given_pattern ? \%pattern_rule : ();
+        defined $given_pattern ? \%pattern_rule : ();
+    };
 
     my @given = ( @pattern_as_rule, @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
