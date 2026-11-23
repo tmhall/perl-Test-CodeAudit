@@ -68,6 +68,10 @@ subtest 'ok_code_audit([invalid args])' => sub {
             args               => [ @base, test_name => 'x', pattern => qr/x/ ],
             expected_exception => qr/Unrecognized parameters: test_name/,
         },
+        {   test_name          => 'removed exclude_binary argument',
+            args               => [ @base, pattern => qr/x/, exclude_binary => 1 ],
+            expected_exception => qr/Unrecognized parameters: exclude_binary/,
+        },
     );
 
     plan tests => 2 * @cases;

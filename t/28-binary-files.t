@@ -4,7 +4,6 @@ use warnings;
 use Test::Tester tests => 1;
 
 use Carp qw(confess);
-use Encode qw(encode);
 use FindBin    ();
 use Path::Tiny ();
 use Test::More;
@@ -14,15 +13,11 @@ use Test::CodeAudit;
 use lib "$FindBin::Bin/lib";
 use Local::Diag qw(files_listed_in_diag);
 
-# exclude_binary skips a file with a NUL byte in its first 8000 bytes, as
-# git does. Files are written to a temp dir, so the byte positions are
-# exact. Each file but the UTF-16 one holds FORBIDDEN as ASCII:
+# Binary files are searched like any other, and exclude_exts leaves them out.
+# Files are written to a temp dir, each holding FORBIDDEN as ASCII:
 #
-#   a-nul-early.bin     NUL right after FORBIDDEN
-#   b-nul-at-7999.bin   NUL at byte 7999, the last one checked
-#   c-nul-at-8000.txt   NUL at byte 8000, the first one not checked
-#   d-utf8.txt          UTF-8 text with a non-ASCII character
-#   e-utf16.txt         UTF-16 text: holds NULs, so counts as binary
+#   archive.zip   binary: a zip header, NULs, and bytes that aren't UTF-8
+#   notes.txt     text
 #
 # A failing audit says how many files it searched and lists those matching.
 
@@ -30,33 +25,25 @@ my $temp     = Path::Tiny->tempdir;
 my $temp_dir = $temp->realpath;
 
 my %contents = (
-    'a-nul-early.bin'   => "FORBIDDEN\0\n",
-    'b-nul-at-7999.bin' => 'FORBIDDEN' . ( 'x' x ( 7999 - 9 ) ) . "\0",
-    'c-nul-at-8000.txt' => 'FORBIDDEN' . ( 'x' x ( 8000 - 9 ) ) . "\0",
-    'd-utf8.txt'        => encode( 'UTF-8',    'FORBIDDEN caf' . chr(0xE9) . "\n" ),
-    'e-utf16.txt'       => encode( 'UTF-16LE', "FORBIDDEN\n" ),
+    'archive.zip' => pack( 'C*', 0x50, 0x4B, 0x03, 0x04, 0, 0 ) . 'FORBIDDEN' . pack( 'C*', 0, 0xFF, 0xFE, 0x80 ),
+    'notes.txt'   => "FORBIDDEN\n",
 );
 
 for my $file ( sort keys %contents ) {
     $temp_dir->child($file)->spew_raw( $contents{$file} );
 }
 
-subtest 'ok_code_audit(exclude_binary => ?, ...)' => sub {
+subtest 'ok_code_audit([binary files], ...)' => sub {
     my @cases = (
-        {   test_name         => 'off by default: every file is searched',
+        {   test_name         => 'searched by default',
             args              => [],
-            expected_searched => 5,
-            expected_files    => [qw(a-nul-early.bin b-nul-at-7999.bin c-nul-at-8000.txt d-utf8.txt)],
-        },
-        {   test_name         => 'a false value is off',
-            args              => [ exclude_binary => 0 ],
-            expected_searched => 5,
-            expected_files    => [qw(a-nul-early.bin b-nul-at-7999.bin c-nul-at-8000.txt d-utf8.txt)],
-        },
-        {   test_name         => 'on: a NUL in the first 8000 bytes skips the file, and UTF-16 with it',
-            args              => [ exclude_binary => 1 ],
             expected_searched => 2,
-            expected_files    => [qw(c-nul-at-8000.txt d-utf8.txt)],
+            expected_files    => [qw(archive.zip notes.txt)],
+        },
+        {   test_name         => 'left out by exclude_exts',
+            args              => [ exclude_exts => ['zip'] ],
+            expected_searched => 1,
+            expected_files    => [qw(notes.txt)],
         },
     );
 
@@ -75,7 +62,7 @@ subtest 'ok_code_audit(exclude_binary => ?, ...)' => sub {
         my ( undef, $result )
             = run_tests( sub { ok_code_audit( root => $temp_dir, directory => '.', pattern => qr/FORBIDDEN/, @$args ) } );
 
-        my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files/x;
+        my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files?/x;
         is( $searched, $expected_searched, "$test_name: searches $expected_searched files" );
 
         my @listed = files_listed_in_diag( $result->{diag} );
