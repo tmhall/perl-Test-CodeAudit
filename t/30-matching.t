@@ -125,27 +125,35 @@ subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
     ok_code_audit_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, except => ?, ...) and rules with except' => sub {
+subtest 'ok_code_audit(pattern => ?, unless_file_matches => ?, ...) and rules with it' => sub {
     my @cases = (
-        {   test_name => 'a file matching pattern but not except breaks the rule',
-            args      => [ pattern => qr/File::Temp/, except => qr/\$DB::single/, directory => 'lib', include_exts => ['pm'] ],
-            expected_files => ['lib/Legacy/Old.pm'],
-        },
-        {   test_name      => 'a file matching both is excepted',
-            args           => [ pattern => qr/File::Temp/, except => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
-            expected_files => [],
-        },
-        {   test_name      => 'a file not matching pattern passes, whatever except matches',
-            args           => [ pattern => qr/never appears anywhere/, except => qr/strict/, directory => 'lib' ],
-            expected_files => [],
-        },
-        {   test_name      => 'except gets /m, so ^ matches at any line',
-            args           => [ pattern => qr/File::Temp/, except => qr/^sub debug/, directory => 'lib', include_exts => ['pm'] ],
-            expected_files => ['lib/Legacy/Old.pm'],
-        },
-        {   test_name => 'in rules, an except covers only its own rule',
+        {   test_name => 'a file matching pattern but not unless_file_matches breaks the rule',
             args      => [
-                rules        => [ { pattern => qr/File::Temp/, except => qr/\$DB::single/ }, { pattern => qr/\$DB::single/ }, ],
+                pattern             => qr/File::Temp/,
+                unless_file_matches => qr/\$DB::single/,
+                directory           => 'lib',
+                include_exts        => ['pm']
+            ],
+            expected_files => ['lib/Legacy/Old.pm'],
+        },
+        {   test_name => 'a file matching both is excused',
+            args      =>
+                [ pattern => qr/File::Temp/, unless_file_matches => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
+            expected_files => [],
+        },
+        {   test_name      => 'a file not matching pattern passes, whatever unless_file_matches matches',
+            args           => [ pattern => qr/never appears anywhere/, unless_file_matches => qr/strict/, directory => 'lib' ],
+            expected_files => [],
+        },
+        {   test_name => 'unless_file_matches gets /m, so ^ matches at any line',
+            args      =>
+                [ pattern => qr/File::Temp/, unless_file_matches => qr/^sub debug/, directory => 'lib', include_exts => ['pm'] ],
+            expected_files => ['lib/Legacy/Old.pm'],
+        },
+        {   test_name => 'in rules, unless_file_matches covers only its own rule',
+            args      => [
+                rules =>
+                    [ { pattern => qr/File::Temp/, unless_file_matches => qr/\$DB::single/ }, { pattern => qr/\$DB::single/ }, ],
                 directory    => 'lib',
                 include_exts => ['pm'],
             ],
@@ -158,32 +166,33 @@ subtest 'ok_code_audit(pattern => ?, except => ?, ...) and rules with except' =>
     ok_code_audit_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, except_line => ?, ...) and rules with except_line' => sub {
+subtest 'ok_code_audit(pattern => ?, unless_line_matches => ?, ...) and rules with it' => sub {
     my @cases = (
-        {   test_name      => 'a match on a line except_line matches does not count; one on another line does',
-            args           => [ pattern => qr/\$DB::single/, except_line => qr/# audit-ok/, directory => 'marked' ],
+        {   test_name      => 'a match on a marked line does not count; one on an unmarked line does',
+            args           => [ pattern => qr/\$DB::single/, unless_line_matches => qr/# audit-ok/, directory => 'marked' ],
             expected_files => [ 'marked/one_unmarked.pl', 'marked/spanning.pl' ],
         },
-        {   test_name      => 'without except_line, every match counts',
+        {   test_name      => 'without unless_line_matches, every match counts',
             args           => [ pattern => qr/\$DB::single/, directory => 'marked' ],
             expected_files => [ 'marked/all_marked.pl', 'marked/one_unmarked.pl', 'marked/spanning.pl' ],
         },
-        {   test_name      => 'a match belongs to the line it starts on',
-            args           => [ pattern => qr/\bmy\b.*?\$DB::single/s, except_line => qr/# audit-ok/, directory => 'marked' ],
+        {   test_name => 'a match belongs to the line it starts on',
+            args      => [ pattern => qr/\bmy\b.*?\$DB::single/s, unless_line_matches => qr/# audit-ok/, directory => 'marked' ],
             expected_files => ['marked/spanning.pl'],
         },
-        {   test_name => 'with except, a file except matches passes, whatever its lines',
+        {   test_name => 'with unless_file_matches, a file it matches passes, whatever its lines',
             args      => [
-                pattern     => qr/\$DB::single/,
-                except      => qr/^my \$y/,
-                except_line => qr/# audit-ok/,
-                directory   => 'marked',
+                pattern             => qr/\$DB::single/,
+                unless_file_matches => qr/^my \$y/,
+                unless_line_matches => qr/# audit-ok/,
+                directory           => 'marked',
             ],
             expected_files => ['marked/one_unmarked.pl'],
         },
-        {   test_name => 'in rules, an except_line covers only its own rule',
+        {   test_name => 'in rules, unless_line_matches covers only its own rule',
             args      => [
-                rules     => [ { pattern => qr/\$DB::single/, except_line => qr/# audit-ok/ }, { pattern => qr/\$DB::single/ } ],
+                rules =>
+                    [ { pattern => qr/\$DB::single/, unless_line_matches => qr/# audit-ok/ }, { pattern => qr/\$DB::single/ } ],
                 directory => 'marked',
             ],
             expected_files => [ 'marked/all_marked.pl', 'marked/one_unmarked.pl', 'marked/spanning.pl' ],
