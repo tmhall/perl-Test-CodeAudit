@@ -17,7 +17,7 @@ use Test::CodeAudit;
 # Valid args record one result. Two tests per case: dies or not, then
 # message or result count.
 
-my @base = ( directory => 'fixtures/repo/lib', root => '.' );
+my @base = ( paths => 'fixtures/repo/lib', root => '.' );
 
 # Call code_audit_ok with args. expected_exception: dies, message matches.
 # expected_results_count: lives, records that many results.
@@ -72,6 +72,10 @@ subtest 'code_audit_ok([invalid args])' => sub {
             args               => [ @base, pattern => qr/x/, exclude_binary => 1 ],
             expected_exception => qr/Unrecognized parameters: exclude_binary/,
         },
+        {   test_name          => 'old directory argument',
+            args               => [ @base, pattern => qr/x/, directory => 'fixtures/repo/lib' ],
+            expected_exception => qr/Unrecognized parameters: directory/,
+        },
     );
 
     plan tests => 2 * @cases;
@@ -82,11 +86,11 @@ subtest 'code_audit_ok([invalid args])' => sub {
 subtest 'code_audit_ok(root => ?, ...)' => sub {
     my @cases = (
         {   test_name          => 'a root that does not exist',
-            args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
+            args               => [ pattern => qr/x/, paths => 'lib', root => 'fixtures/missing' ],
             expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
         },
         {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
-            args                    => [ pattern => qr/x/, directory => 'lib' ],
+            args                    => [ pattern => qr/x/, paths => 'lib' ],
             ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
             expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
         },
@@ -97,23 +101,19 @@ subtest 'code_audit_ok(root => ?, ...)' => sub {
     code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'code_audit_ok(directory => ?, ...)' => sub {
+subtest 'code_audit_ok(paths => ?, ...)' => sub {
     my @cases = (
-        {   test_name          => 'no directory argument',
+        {   test_name          => 'no paths argument',
             args               => [ pattern => qr/x/ ],
-            expected_exception => qr/directory is required/,
+            expected_exception => qr/paths is required/,
         },
-        {   test_name          => 'empty directory list',
-            args               => [ pattern => qr/x/, directory => [] ],
-            expected_exception => qr/directory must not be an empty list/,
+        {   test_name          => 'empty paths list',
+            args               => [ pattern => qr/x/, paths => [] ],
+            expected_exception => qr/paths must not be an empty list/,
         },
-        {   test_name          => 'a directory that does not exist, even among others that do',
-            args               => [ pattern => qr/x/, root => '.', directory => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
-            expected_exception => qr/directory 'fixtures\/repo\/nope' does not exist/,
-        },
-        {   test_name          => 'a file given as a directory',
-            args               => [ pattern => qr/x/, root => '.', directory => 'fixtures/repo/lib/Dirty.pm' ],
-            expected_exception => qr/directory 'fixtures\/repo\/lib\/Dirty\.pm' is not a directory/,
+        {   test_name          => 'a path that does not exist, even among others that do',
+            args               => [ pattern => qr/x/, root => '.', paths => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
+            expected_exception => qr/path 'fixtures\/repo\/nope' does not exist/,
         },
     );
 
@@ -207,7 +207,7 @@ subtest 'code_audit_ok(...) on an unreadable file' => sub {
 
     my @cases = (
         {   test_name          => 'a file it cannot read',
-            args               => [ root => $unreadable_dir, pattern => qr/File::Temp/, directory => '.' ],
+            args               => [ root => $unreadable_dir, pattern => qr/File::Temp/, paths => '.' ],
             expected_exception => qr/\Q$unreadable\E.*\Q$permission_denied\E/,
         },
     );

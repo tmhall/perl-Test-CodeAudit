@@ -60,7 +60,7 @@ subtest 'code_audit_ok([binary files], ...)' => sub {
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 
         my ( undef, $result )
-            = run_tests( sub { code_audit_ok( root => $temp_dir, directory => '.', pattern => qr/FORBIDDEN/, @$args ) } );
+            = run_tests( sub { code_audit_ok( root => $temp_dir, paths => '.', pattern => qr/FORBIDDEN/, @$args ) } );
 
         my ($searched) = $result->{diag} =~ /\A \s+ \d+ \s of \s (\d+) \s files?/x;
         is( $searched, $expected_searched, "$test_name: searches $expected_searched files" );

@@ -42,7 +42,7 @@ sub code_audit_ok {
     my %args = @_;
 
     my $given_root          = delete $args{root};
-    my $directory           = delete $args{directory} // confess 'directory is required';
+    my $paths               = delete $args{paths} // confess 'paths is required';
     my $exclude_paths       = delete $args{exclude_paths};
     my $include_exts        = delete $args{include_exts};
     my $exclude_exts        = delete $args{exclude_exts};
@@ -56,7 +56,7 @@ sub code_audit_ok {
 
     my $calling_file        = _file_calling_code_audit_ok();
     my $root                = _process_root( $given_root, $calling_file );
-    my @directories         = _process_directories( $directory, $root );
+    my @search_paths        = _process_paths( $paths, $root );
     my %excluded_identities = _process_exclude_paths( $exclude_paths, $root, $calling_file );
     my $included_exts       = _process_exts($include_exts);
     my $excluded_exts       = _process_exts($exclude_exts);
@@ -72,7 +72,7 @@ sub code_audit_ok {
     my $test_name = _process_name( $name, \@rules );
 
     my @files = _find_files(
-        directories         => \@directories,
+        search_paths        => \@search_paths,
         excluded_identities => \%excluded_identities,
         included_exts       => $included_exts,
         excluded_exts       => $excluded_exts,
@@ -145,8 +145,8 @@ sub code_audit_ok {
             : '1 or more of ' . @rules . ' rules';
 
         my $files  = @files == 1 ? 'file' : 'files';
-        my $under  = join ', ', ref $directory eq 'ARRAY' ? @$directory : $directory;
-        my $header = sprintf '  %d of %d %s under %s match %s:', scalar @matches, scalar @files, $files, $under, $matching;
+        my $in     = join ', ', ref $paths eq 'ARRAY' ? @$paths : $paths;
+        my $header = sprintf '  %d of %d %s in %s match %s:', scalar @matches, scalar @files, $files, $in, $matching;
 
         $tb->diag( join "\n", $header, map {"    $_"} @listed );
     }
@@ -235,24 +235,23 @@ sub _process_root {
     return $root->realpath;
 }
 
-# Dirs to search, as real paths, relative to root or absolute. Missing or
-# not a dir: bug in test file, so die.
-sub _process_directories {
-    my ( $directory, $root ) = @_;
+# Files and dirs to search, as real paths, relative to root or absolute.
+# Missing: bug in test file, so die.
+sub _process_paths {
+    my ( $paths, $root ) = @_;
 
-    my @given = ref $directory eq 'ARRAY' ? @$directory : ($directory)
-        or confess 'directory must not be an empty list';
+    my @given = ref $paths eq 'ARRAY' ? @$paths : ($paths)
+        or confess 'paths must not be an empty list';
 
-    my @directories;
+    my @search_paths;
 
     for my $given (@given) {
         my $path = path($given)->absolute($root);
-        confess "directory '$given' does not exist ($path)"     if !$path->exists;
-        confess "directory '$given' is not a directory ($path)" if !$path->is_dir;
-        push @directories, $path->realpath;
+        confess "path '$given' does not exist ($path)" if !$path->exists;
+        push @search_paths, $path->realpath;
     }
 
-    return @directories;
+    return @search_paths;
 }
 
 # Paths to skip, as set of file identities, relative to root or absolute,
@@ -409,12 +408,13 @@ sub _process_name {
     return $name;
 }
 
-# Files to audit, sorted, no dups: under dirs, minus excluded paths and
-# version control found below them, filtered by extension
+# Files to audit, sorted, no dups: given files, and files under given dirs,
+# minus excluded paths and version control found below them. Files under
+# dirs filtered by extension; given ones not: named, so wanted.
 sub _find_files {
     my %args = @_;
 
-    my $directories         = delete $args{directories};
+    my $search_paths        = delete $args{search_paths};
     my $excluded_identities = delete $args{excluded_identities};
     my $included_exts       = delete $args{included_exts};
     my $excluded_exts       = delete $args{excluded_exts};
@@ -422,8 +422,8 @@ sub _find_files {
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my %found;
-    my %is_vcs_dir   = map { $_ => 1 } VCS_ROOT_MARKERS(), VCS_DIRS_IN_EVERY_DIR();
-    my %is_given_dir = map { _file_identity($_) => 1 } @$directories;
+    my %is_vcs_dir = map { $_ => 1 } VCS_ROOT_MARKERS(), VCS_DIRS_IN_EVERY_DIR();
+    my %is_given   = map { _file_identity($_) => 1 } @$search_paths;
 
     my $wanted = sub {
         my $path = path($File::Find::name);
@@ -433,9 +433,9 @@ sub _find_files {
 
         my $identity = _file_identity($path);
 
-        # Version control: not code, unless given as a dir to search.
+        # Version control: not code, unless given as a path to search.
         # A .git file, as in worktrees, too.
-        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given_dir{$identity};
+        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given{$identity};
 
         if ( $excluded_identities->{$identity} || $is_vcs ) {
             if ( $path->is_dir ) {
@@ -446,18 +446,20 @@ sub _find_files {
 
         return if !$path->is_file;
 
-        # No extension: matches no listed one
-        my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
-        $ext //= '';
+        if ( !$is_given{$identity} ) {
+            # No extension: matches no listed one
+            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
+            $ext //= '';
 
-        return if $included_exts && !$included_exts->{$ext};
-        return if $excluded_exts && $excluded_exts->{$ext};
+            return if $included_exts && !$included_exts->{$ext};
+            return if $excluded_exts && $excluded_exts->{$ext};
+        }
 
         $found{$path} = $path;
     };
 
-    for my $dir (@$directories) {
-        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$dir" );
+    for my $search_path (@$search_paths) {
+        File::Find::find( { no_chdir => 1, wanted => $wanted }, "$search_path" );
     }
 
     my @files = map { $found{$_} } sort keys %found;
@@ -528,7 +530,7 @@ Test::CodeAudit - Grep-style code audits as tests
     code_audit_ok(
         name         => 'Load JSON through My::JSON, not JSON::XS',
         pattern      => qr{^\s*use\s+JSON::XS\b},
-        directory    => 'lib',
+        paths        => 'lib',
         include_exts => [qw(pm pl)],
     ) or diag 'Use My::JSON, which sets our encoding defaults.';
 
@@ -536,14 +538,14 @@ Test::CodeAudit - Grep-style code audits as tests
         name                => 'Always use safe_fork() over fork()',
         pattern             => qr/^[^#]*\bfork\(\)/,
         unless_line_matches => qr/# safe_fork exception/,
-        directory           => [ 'lib', 'bin' ],
+        paths               => [ 'lib', 'bin' ],
         exclude_paths       => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 
     code_audit_ok(
-        name      => 'tests make their temp directories with temp_dir',
-        directory => 't',
-        rules     => [
+        name  => 'tests make their temp directories with temp_dir',
+        paths => 't',
+        rules => [
             {   name    => 'Path::Tiny->tempdir or ->tempfile',
                 pattern => qr/\bPath::Tiny\s*->\s*temp(?:dir|file)\b/,
             },
@@ -556,8 +558,8 @@ Test::CodeAudit - Grep-style code audits as tests
 =head1 DESCRIPTION
 
 Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
-file. Each call to L</code_audit_ok> searches one or more directories, matches
-a pattern against each file's whole text, and records one test result: a pass
+file. Each call to L</code_audit_ok> searches one or more files or directories,
+matches a pattern against each file's whole text, and records one test result: a pass
 when no file matches, or a failure listing every file that does, with the
 line of its first match.
 
@@ -591,21 +593,30 @@ The repository root for this call: an absolute path, or one relative to the
 calling file's directory, so C<root =E<gt> '..'> in F<t/code-audit.t> is the
 directory above F<t/>. Without it, the root is found as L</ROOT> describes.
 
-=item directory
+=item paths
 
-Required. A path, or an array reference of paths, to search recursively:
-strings, or objects that stringify, such as L<Path::Tiny>. Relative paths
-resolve against the root. Several directories still give one test result.
+Required. A file or directory, or an array reference of them, to search:
+strings, or objects that stringify, such as L<Path::Tiny>. Directories are
+searched recursively. Relative paths resolve against the root. Several paths
+still give one test result.
 
-The calling file (see L</ROOT>) is never searched, even when it is under a
-C<directory>: it holds the audit's own patterns, names and explanations, so it
-would match itself.
+A file named in C<paths> is searched even when C<include_exts> or
+C<exclude_exts> would leave it out, since you asked for it. The extension
+filters apply to the files found under a directory:
+
+    paths        => [ 'lib', 'bin', 'Makefile.PL' ],
+    include_exts => [qw(pm pl)],
+
+The calling file (see L</ROOT>) is never searched, even when it is named in
+C<paths> or is under a directory there: it holds the audit's own patterns,
+names and explanations, so it would match itself. An C<exclude_paths> entry
+wins over C<paths> too.
 
 Version-control directories (L</VCS_ROOT_MARKERS> and
-L</VCS_DIRS_IN_EVERY_DIR>) found below a C<directory> are not
+L</VCS_DIRS_IN_EVERY_DIR>) found below a directory in C<paths> are not
 searched, wherever they appear, so an audit of the whole repository doesn't
 read F<.git>. A F<.git> file, as in worktrees and submodules, is skipped too. A
-version-control directory given as the C<directory> itself is searched, since
+version-control directory or file named in C<paths> itself is searched, since
 you asked for it.
 
 =item exclude_paths
@@ -628,7 +639,7 @@ back explicitly.
 =item include_exts
 
 An array reference of extensions, with or without the leading dot. Only files
-with these extensions are searched.
+with these extensions are searched, apart from files named in C<paths>.
 
 =item exclude_exts
 
@@ -662,7 +673,7 @@ somewhere else. Use it for "ban this, except on lines marked as allowed":
         name                => 'log through My::Log, not print STDERR',
         pattern             => qr/\bprint\s+STDERR\b/,
         unless_line_matches => qr/# audit-ok/,
-        directory           => 'lib',
+        paths               => 'lib',
     );
 
 Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
@@ -705,7 +716,7 @@ Use it for "has this but lacks that":
         name                => 'files that croak load Carp',
         pattern             => qr/\b(?:croak|confess)\b/,
         unless_file_matches => qr/^use Carp\b/,
-        directory           => 'lib',
+        paths               => 'lib',
     );
 
 and for an opt-out comment that covers the file, where
@@ -715,7 +726,7 @@ L</unless_line_matches> would mark each line:
         name                => 'store data with Sereal, not Storable',
         pattern             => qr/\bStorable\b/,
         unless_file_matches => qr/# audit-ok: Storable/,
-        directory           => 'lib',
+        paths               => 'lib',
     );
 
 =item rules
@@ -739,8 +750,8 @@ rule, or C<code_audit_ok: E<lt>nE<gt> rules>.
 A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
 an unrecognized argument, a root that cannot be found or is not a directory, a
-C<directory> that is missing or an empty list, a directory that does not exist
-or is not a directory, an C<exclude_paths> entry that does not exist, no
+C<paths> that is missing or an empty list, a path that does not exist, an
+C<exclude_paths> entry that does not exist, no
 C<pattern> or C<rules>, a pattern, C<unless_line_matches> or
 C<unless_file_matches> that is not a C<qr//>, C<unless_line_matches> or
 C<unless_file_matches> without C<pattern>, and a rule with an unrecognized
@@ -768,7 +779,7 @@ See L</ROOT>. Not exported.
 
 Version-control directories kept once, at the top of a repository: F<.git>,
 F<.hg> and F<.bzr>. They come first in L</ROOT_MARKERS>, and are not searched
-below a C<directory>. Not exported.
+below a directory in C<paths>. Not exported.
 
 =head2 VCS_DIRS_IN_EVERY_DIR
 
@@ -776,12 +787,12 @@ below a C<directory>. Not exported.
 
 Version-control directories that can appear in every directory of a checkout:
 F<CVS>, and F<.svn> before Subversion 1.7. They are not searched below a
-C<directory>, but are not root markers, because the nearest one would be the
-calling file's own directory. Not exported.
+directory in C<paths>, but are not root markers, because the nearest one would
+be the calling file's own directory. Not exported.
 
 =head1 ROOT
 
-Relative paths in C<directory> and C<exclude_paths> resolve against the
+Relative paths in C<paths> and C<exclude_paths> resolve against the
 repository root, never the current directory, so a test gives the same result
 wherever C<prove> runs. The root is the first of these that applies:
 
@@ -892,14 +903,14 @@ C<file:line>, followed by your C<or diag>:
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
     #   at t/code-audit.t line 17.
-    #   2 of 143 files under lib, bin match the pattern:
+    #   2 of 143 files in lib, bin match the pattern:
     #     bin/nightly.pl:12
     #     lib/Worker/Pool.pm:48
 
 With more than one rule, a file has a line for each rule it broke, in rule
 order, giving the line of that rule's first match and the rule:
 
-    #   2 of 87 files under t match 1 or more of 2 rules:
+    #   2 of 87 files in t match 1 or more of 2 rules:
     #     t/legacy.t:9: Path::Tiny->tempdir or ->tempfile
     #     t/legacy.t:3: File::Temp
     #     t/lib/Helper.pm:5: File::Temp
