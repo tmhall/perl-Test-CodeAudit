@@ -15,7 +15,6 @@ BEGIN {
 use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
-use English qw(-no_match_vars);
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -85,14 +84,14 @@ sub ok_code_audit {
         for my $file (@files) {
             my $text = _decoded_text($file);
 
-            # Broken: pattern matches on a line except_line doesn't, and
-            # except, if any, doesn't match the file
+            # Broken: pattern matches, and except, if any, doesn't
             my @matching_rules;
 
             for my $rule (@rules) {
-                next if $rule->{except} && $text =~ $rule->{except};
+                my $matches_pattern = $text                    =~ $rule->{pattern};
+                my $matches_except  = $rule->{except} && $text =~ $rule->{except};
 
-                if ( _has_unexcused_match( $text, $rule ) ) {
+                if ( $matches_pattern && !$matches_except ) {
                     push @matching_rules, $rule;
                 }
             }
@@ -142,44 +141,6 @@ sub ok_code_audit {
     }
 
     return $ok;
-}
-
-# Whether rule's pattern matches text other than on a line except_line, if
-# any, matches. Match belongs to line it starts on. Excused match: search
-# again from next line, so a match spanning lines can't hide a later one.
-sub _has_unexcused_match {
-    my ( $text, $rule ) = @_;
-
-    my $pattern     = $rule->{pattern};
-    my $except_line = $rule->{except_line};
-
-    my $has_unexcused_match = 0;
-
-    while ( $text =~ /$pattern/g ) {
-        my $match_start = $LAST_MATCH_START[0];
-
-        # rindex treats position -1 as 0, so match at start needs own case
-        my $line_start = $match_start == 0 ? 0 : rindex( $text, "\n", $match_start - 1 ) + 1;
-        my $line_end   = index $text, "\n", $match_start;
-
-        my $line
-            = $line_end < 0
-            ? substr( $text, $line_start )
-            : substr( $text, $line_start, $line_end - $line_start );
-
-        if ( !$except_line || $line !~ $except_line ) {
-            $has_unexcused_match = 1;
-            last;
-        }
-
-        if ( $line_end < 0 ) {
-            last;
-        }
-
-        pos($text) = $line_end + 1;
-    }
-
-    return $has_unexcused_match;
 }
 
 # File that called ok_code_audit, per $Test::Builder::Level: wrapper raises
@@ -374,11 +335,21 @@ sub _process_rules {
             : @given == 1       ? 'the pattern'
             :                     'rule ' . ( $i + 1 );
 
+        my $pattern_with_m     = _with_m($pattern);
+        my $except_line_with_m = defined $except_line ? _with_m($except_line) : undef;
+
+        # except_line folded into pattern: at start of a line except_line
+        # doesn't match, pattern matches from somewhere on it. Pattern may run
+        # on past the line, as its own flags allow.
+        my $breaking_pattern
+            = defined $except_line
+            ? qr/ ^ (?! [^\n]*? $except_line_with_m ) (?= [^\n]*? $pattern_with_m ) /xm
+            : $pattern_with_m;
+
         my %rule = (
-            name        => $name,
-            pattern     => _with_m($pattern),
-            except      => ( defined $except      ? _with_m($except)      : undef ),
-            except_line => ( defined $except_line ? _with_m($except_line) : undef ),
+            name    => $name,
+            pattern => $breaking_pattern,
+            except  => ( defined $except ? _with_m($except) : undef ),
         );
 
         push @rules, \%rule;
@@ -668,8 +639,7 @@ C<rules>.
 =item except_line
 
 A C<qr//>, given C</m> like C<pattern>, that excuses a match on a marked line:
-a match doesn't count when the line it starts on, without its newline, also
-matches
+a match doesn't count when the line it starts on also matches
 C<except_line>. A file breaks the rule only when C<pattern> matches
 somewhere else. Use it for "ban this, except on lines marked as allowed":
 
@@ -681,10 +651,31 @@ somewhere else. Use it for "ban this, except on lines marked as allowed":
     );
 
 Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
-C<print STDERR> in the same file still fails it. After an excused match, the
-search goes on from the next line, so a match that spans several lines can't
-hide one that starts on a later line. It requires C<pattern>; for rules, give
-each its own C<except_line>.
+C<print STDERR> in the same file still fails it. A match may run on past the
+line it starts on, as C<pattern> allows, but only its first line is checked,
+so a match that starts on a marked line can't hide one that starts on a later
+line. It requires C<pattern>; for rules, give each its own
+C<except_line>.
+
+C<except_line> is combined with C<pattern> into one regular
+expression, which has two consequences:
+
+=over 4
+
+=item *
+
+C<except_line> is matched from the start of the line, and nothing
+stops it there: C<\s>, C<\n> or C</s> can carry it onto the next line, so a
+mark there would excuse this line. Keep it to the line, with C<[ \t]> in place
+of C<\s>.
+
+=item *
+
+If C<except_line> has capturing groups, a numbered backreference in
+C<pattern>, such as C<\1>, refers to the wrong group. Use a relative one,
+such as C<\g{-1}>, or a named one.
+
+=back
 
 =item except
 

@@ -14,7 +14,6 @@ my %args = (
     PREREQ_PM        => {
         'Carp'          => 0,
         'Encode'        => '2.23',
-        'English'       => 0,
         'Exporter'      => '5.57',
         'File::Find'    => 0,
         'Path::Tiny'    => '0.079',
