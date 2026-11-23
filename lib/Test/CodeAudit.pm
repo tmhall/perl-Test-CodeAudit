@@ -15,6 +15,7 @@ BEGIN {
 use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
+use English qw(-no_match_vars);
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -77,7 +78,8 @@ sub ok_code_audit {
         excluded_exts       => $excluded_exts,
     );
 
-    # Files matching a rule, with the rules they match. Unreadable file dies.
+    # Files breaking a rule, with each rule broken and the line of its
+    # first match. Unreadable file dies.
     my @matches = do {
         my @found;
 
@@ -85,22 +87,27 @@ sub ok_code_audit {
             my $text = _decoded_text($file);
 
             # Broken: pattern matches, and unless_file_matches, if any, doesn't
-            my @matching_rules;
+            my @broken_rules;
 
             for my $rule (@rules) {
-                my $matches_pattern = $text                                 =~ $rule->{pattern};
-                my $is_file_excused = $rule->{unless_file_matches} && $text =~ $rule->{unless_file_matches};
+                next if $rule->{unless_file_matches} && $text =~ $rule->{unless_file_matches};
 
-                if ( $matches_pattern && !$is_file_excused ) {
-                    push @matching_rules, $rule;
+                # Pattern matched last, so match start is its
+                if ( $text =~ $rule->{pattern} ) {
+                    my $text_before_match = substr $text, 0, $LAST_MATCH_START[0];
+
+                    push @broken_rules, {    #
+                        rule => $rule,
+                        line => 1 + ( $text_before_match =~ tr/\n// ),
+                    };
                 }
             }
 
-            next if !@matching_rules;
+            next if !@broken_rules;
 
             push @found, {    #
-                file  => $file,
-                rules => \@matching_rules,
+                file         => $file,
+                broken_rules => \@broken_rules,
             };
         }
 
@@ -112,8 +119,8 @@ sub ok_code_audit {
     my $tb = Test::Builder->new;
     my $ok = $tb->ok( !@matches, $test_name );
 
-    # Failed: how many files matched what, then each file relative to root,
-    # with the rules it broke when more than one rule
+    # Failed: how many files matched what, then file:line of each first
+    # match, file relative to root, with the rule broken when more than one
     if ( !$ok ) {
         my @listed;
 
@@ -121,10 +128,14 @@ sub ok_code_audit {
             my $file      = $match->{file};
             my $file_name = $root->subsumes($file) ? $file->relative($root) : $file;
 
-            if ( @rules == 1 ) {
-                push @listed, $file_name;
-            } else {
-                push @listed, "$file_name: " . join '; ', map { $_->{name} } @{ $match->{rules} };
+            for my $broken_rule ( @{ $match->{broken_rules} } ) {
+                my $file_line = "$file_name:$broken_rule->{line}";
+
+                if ( @rules == 1 ) {
+                    push @listed, $file_line;
+                } else {
+                    push @listed, "$file_line: $broken_rule->{rule}{name}";
+                }
             }
         }
 
@@ -547,7 +558,8 @@ Test::CodeAudit - Grep-style code audits as tests
 Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
 file. Each call to L</ok_code_audit> searches one or more directories, matches
 a pattern against each file's whole text, and records one test result: a pass
-when no file matches, or a failure listing every file that does.
+when no file matches, or a failure listing every file that does, with the
+line of its first match.
 
 It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
 text must not appear here". It does not parse Perl, needs only core modules and
@@ -713,7 +725,8 @@ C<qr//>, given C</m> as above), an optional C<unless_line_matches> and
 C<unless_file_matches> (as above) and an optional C<name>. An unnamed rule is
 shown as its pattern, or by number when the test has a C<name>; see
 L</OUTPUT>. A file fails if it breaks any rule,
-and the output names the rules each file broke. Use it when one policy can be
+and the output names the rules each file broke, each with the line of its
+first match. Use it when one policy can be
 broken several ways. At least one rule, or a C<pattern>, is required.
 
 =item name
@@ -873,20 +886,28 @@ there and pass elsewhere.
 =head1 OUTPUT
 
 A passing call prints only C<ok N - name>. A failing call lists each matching
-file relative to the root, followed by your C<or diag>:
+file relative to the root, with the line of its first match, as
+C<file:line>, followed by your C<or diag>:
 
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
     #   at t/code-audit.t line 17.
     #   2 of 143 files under lib, bin match the pattern:
-    #     bin/nightly.pl
-    #     lib/Worker/Pool.pm
+    #     bin/nightly.pl:12
+    #     lib/Worker/Pool.pm:48
 
-With more than one rule, each file is followed by the rules it broke:
+With more than one rule, a file has a line for each rule it broke, in rule
+order, giving the line of that rule's first match and the rule:
 
     #   2 of 87 files under t match 1 or more of 2 rules:
-    #     t/legacy.t: Path::Tiny->tempdir or ->tempfile; File::Temp
-    #     t/lib/Helper.pm: File::Temp
+    #     t/legacy.t:9: Path::Tiny->tempdir or ->tempfile
+    #     t/legacy.t:3: File::Temp
+    #     t/lib/Helper.pm:5: File::Temp
+
+A match is reported on the line it starts on, so a pattern that matches the
+whole file, such as C<qr/\A(?!.*use strict)/s>, is reported on line 1. A
+match excused by C<unless_line_matches> is skipped, so the line given is the
+first one that isn't excused.
 
 A rule is shown by its C<name>. An unnamed rule is shown as its pattern only
 when the test has no C<name>. A pattern may hold something that should stay
@@ -896,8 +917,7 @@ if it is the only rule, as in the first example, or as C<rule N> otherwise,
 numbered from 1 with C<pattern> first. Without a C<name>, the test name shows
 the pattern too, so name any audit whose pattern holds a secret.
 
-Line numbers are not reported; search the file for the pattern. A file that
-cannot be read makes the call die, naming the file.
+A file that cannot be read makes the call die, naming the file.
 
 The count of files searched leaves out the calling file. An audit with no
 files to search passes: the rule still holds, and will catch a file added

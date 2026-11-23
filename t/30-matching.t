@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 7;
+use Test::Tester tests => 8;
 
 use Carp qw(confess);
 use FindBin ();
@@ -21,7 +21,8 @@ use Local::Diag qw(files_listed_in_diag);
 #   bin/README         "Scripts here may use File::Temp."
 #   bin/tool.pl        #! script with use strict and File::Temp, no warnings
 #   lib/Clean.pm       strict and warnings, nothing else
-#   lib/Dirty.pm       use File::Temp on line 2, $DB::single on line 3
+#   lib/Dirty.pm       use File::Temp qw(tempdir) on line 2; $DB::single and
+#                      tempdir() on line 3
 #   lib/Legacy/Old.pm  use File::Temp on line 2
 #   lib/Notes.txt      mentions File::Temp
 #   marked/all_marked.pl    $DB::single on lines 1 and 3, both marked # audit-ok, no my
@@ -210,7 +211,7 @@ subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
             args          => [ pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 "  2 of 3 files under lib match ${\ qr/File::Temp/ }:",
-                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ),
+                ( map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2) ),
                 '' ),
         },
 
@@ -219,7 +220,7 @@ subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
             args => [ name => 'no hardcoded secret', pattern => qr/\bFile::Temp\b/, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 '  2 of 3 files under lib match the pattern:',
-                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm) ), '' ),
+                ( map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2) ), '' ),
         },
         {   test_name     => 'no match has no diagnostics',
             args          => [ pattern => qr/never appears anywhere/, directory => 'lib' ],
@@ -240,18 +241,18 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
     );
 
     my @cases = (
-        {   test_name     => 'each file lists the rules it broke, in rule order',
+        {   test_name     => 'each file has a line per rule it broke, in rule order',
             args          => [ rules => \@rules, directory => 'lib', include_exts => ['pm'] ],
             expected_diag => join( "\n",
                 '  2 of 3 files under lib match 1 or more of 3 rules:',
-                '    lib/Dirty.pm: File::Temp; debugger',
-                '    lib/Legacy/Old.pm: File::Temp',
-                '' ),
+                '    lib/Dirty.pm:2: File::Temp',
+                '    lib/Dirty.pm:3: debugger',
+                '    lib/Legacy/Old.pm:2: File::Temp', '' ),
         },
         {   test_name     => 'one unnamed rule reports as a pattern does, and matches with /m',
             args          => [ rules => [ { pattern => qr/^use File::Temp;/ } ], directory => 'lib' ],
             expected_diag =>
-                join( "\n", "  1 of 4 files under lib match ${\ qr/^use File::Temp;/ }:", '    lib/Legacy/Old.pm', '' ),
+                join( "\n", "  1 of 4 files under lib match ${\ qr/^use File::Temp;/ }:", '    lib/Legacy/Old.pm:2', '' ),
         },
         {   test_name     => 'no rule matching passes',
             args          => [ rules => [ $rules[2] ], directory => 'lib' ],
@@ -270,8 +271,9 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
             ],
             expected_diag => join( "\n",
                 '  2 of 3 files under lib match 1 or more of 3 rules:',
-                '    lib/Dirty.pm: rule 1; rule 3',
-                '    lib/Legacy/Old.pm: rule 3', '' ),
+                '    lib/Dirty.pm:3: rule 1',
+                '    lib/Dirty.pm:2: rule 3',
+                '    lib/Legacy/Old.pm:2: rule 3', '' ),
         },
         {   test_name => 'with a name, named rules keep their names beside numbered ones',
             args      => [
@@ -282,8 +284,62 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
             ],
             expected_diag => join( "\n",
                 '  2 of 3 files under lib match 1 or more of 2 rules:',
-                '    lib/Dirty.pm: debugger; rule 2',
-                '    lib/Legacy/Old.pm: rule 2', '' ),
+                '    lib/Dirty.pm:3: debugger',
+                '    lib/Dirty.pm:2: rule 2',
+                '    lib/Legacy/Old.pm:2: rule 2', '' ),
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    ok_code_audit_matching(%$_) for @cases;
+};
+
+subtest 'ok_code_audit(pattern => ?, ...) reports the line of the first match' => sub {
+    my @cases = (
+        {   test_name     => 'a pattern matching several lines reports the first',
+            args          => [ name => 'tempdir', pattern => qr/tempdir/, directory => 'lib', include_exts => ['pm'] ],
+            expected_diag => join( "\n", '  1 of 3 files under lib match the pattern:', '    lib/Dirty.pm:2', '' ),
+        },
+        {   test_name => 'a match across lines reports the line it starts on',
+            args      => [
+                name         => 'File::Temp, then the debugger',
+                pattern      => qr/File::Temp.*\n.*\$DB::single/,
+                directory    => 'lib',
+                include_exts => ['pm'],
+            ],
+            expected_diag => join( "\n", '  1 of 3 files under lib match the pattern:', '    lib/Dirty.pm:2', '' ),
+        },
+        {   test_name => 'a requirement written as a lookahead over the whole file reports line 1',
+            args      => [
+                name         => 'no debugger',
+                pattern      => qr/\A (?! .* \$DB::single )/xs,
+                directory    => 'lib',
+                include_exts => ['pm'],
+            ],
+            expected_diag =>
+                join( "\n", '  2 of 3 files under lib match the pattern:', '    lib/Clean.pm:1', '    lib/Legacy/Old.pm:1', '' ),
+        },
+        {   test_name => 'with unless_line_matches, the first match not excused',
+            args      => [
+                name                => 'no debugger',
+                pattern             => qr/\$DB::single/,
+                unless_line_matches => qr/# audit-ok/,
+                directory           => 'marked',
+            ],
+            expected_diag => join( "\n",
+                '  2 of 3 files under marked match the pattern:',
+                '    marked/one_unmarked.pl:2',
+                '    marked/spanning.pl:2', '' ),
+        },
+        {   test_name => 'with unless_line_matches, a match across lines from the first unmarked line',
+            args      => [
+                name                => 'my, then the debugger',
+                pattern             => qr/\bmy\b.*?\$DB::single/s,
+                unless_line_matches => qr/# audit-ok/,
+                directory           => 'marked',
+            ],
+            expected_diag => join( "\n", '  1 of 3 files under marked match the pattern:', '    marked/spanning.pl:2', '' ),
         },
     );
 

@@ -84,7 +84,7 @@ END_SCRIPT
 
     if ( defined $expected_root ) {
         script_fails( $script_path, { exit => 1 }, "$test_name: finds the probe" );
-        script_stderr_like( qr/^\#\s+\Q$probe\E$/m, "$test_name: lists it relative to the root" );
+        script_stderr_like( qr/^\#\s+\Q$probe\E:1$/m, "$test_name: lists it relative to the root" );
     } else {
         script_fails( $script_path, { exit => 255 }, "$test_name: dies" );
         script_stderr_like( $expected_exception, "$test_name: says why" );
