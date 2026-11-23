@@ -40,15 +40,16 @@ sub VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
 sub ok_code_audit {
     my %args = @_;
 
-    my $given_root    = delete $args{root};
-    my $directory     = delete $args{directory} // confess 'directory is required';
-    my $exclude_paths = delete $args{exclude_paths};
-    my $include_exts  = delete $args{include_exts};
-    my $exclude_exts  = delete $args{exclude_exts};
-    my $pattern       = delete $args{pattern};
-    my $except        = delete $args{except};
-    my $rules         = delete $args{rules};
-    my $name          = delete $args{name};
+    my $given_root          = delete $args{root};
+    my $directory           = delete $args{directory} // confess 'directory is required';
+    my $exclude_paths       = delete $args{exclude_paths};
+    my $include_exts        = delete $args{include_exts};
+    my $exclude_exts        = delete $args{exclude_exts};
+    my $pattern             = delete $args{pattern};
+    my $unless_file_matches = delete $args{unless_file_matches};
+    my $unless_line_matches = delete $args{unless_line_matches};
+    my $rules               = delete $args{rules};
+    my $name                = delete $args{name};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
@@ -60,10 +61,11 @@ sub ok_code_audit {
     my $excluded_exts       = _process_exts($exclude_exts);
 
     my @rules = _process_rules(
-        pattern       => $pattern,
-        except        => $except,
-        rules         => $rules,
-        is_test_named => defined $name,
+        pattern             => $pattern,
+        unless_file_matches => $unless_file_matches,
+        unless_line_matches => $unless_line_matches,
+        rules               => $rules,
+        is_test_named       => defined $name,
     );
 
     my $test_name = _process_name( $name, \@rules );
@@ -82,14 +84,14 @@ sub ok_code_audit {
         for my $file (@files) {
             my $text = _decoded_text($file);
 
-            # Broken: pattern matches, and except, if any, doesn't
+            # Broken: pattern matches, and unless_file_matches, if any, doesn't
             my @matching_rules;
 
             for my $rule (@rules) {
-                my $matches_pattern = $text                    =~ $rule->{pattern};
-                my $matches_except  = $rule->{except} && $text =~ $rule->{except};
+                my $matches_pattern = $text                                 =~ $rule->{pattern};
+                my $is_file_excused = $rule->{unless_file_matches} && $text =~ $rule->{unless_file_matches};
 
-                if ( $matches_pattern && !$matches_except ) {
+                if ( $matches_pattern && !$is_file_excused ) {
                     push @matching_rules, $rule;
                 }
             }
@@ -273,25 +275,39 @@ sub _process_exts {
     return \%is_ext;
 }
 
-# Rules: pattern (with except) first, as a rule, then rules arg. At least
-# one. Unnamed rule named for its pattern, unless test named: pattern may
-# hold a secret, so then "the pattern", or "rule N" among several.
+# Rules: pattern (with its unless_ options) first, as a rule, then rules
+# arg. At least one. Unnamed rule named for its pattern, unless test
+# named: pattern may hold a secret, so then "the pattern", or "rule N"
+# among several.
 sub _process_rules {
     my %args = @_;
 
-    my $given_pattern = delete $args{pattern};
-    my $given_except  = delete $args{except};
-    my $given_rules   = delete $args{rules};
-    my $is_test_named = delete $args{is_test_named};
+    my $given_pattern             = delete $args{pattern};
+    my $given_unless_file_matches = delete $args{unless_file_matches};
+    my $given_unless_line_matches = delete $args{unless_line_matches};
+    my $given_rules               = delete $args{rules};
+    my $is_test_named             = delete $args{is_test_named};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    # Top-level except belongs to top-level pattern; alone, it would be ignored
-    if ( defined $given_except && !defined $given_pattern ) {
-        confess 'except requires pattern';
-    }
+    # Top-level pattern as the first rule, with the unless_ options that need it
+    my @pattern_as_rule = do {
+        if ( defined $given_unless_file_matches && !defined $given_pattern ) {
+            confess 'unless_file_matches requires pattern';
+        }
 
-    my @pattern_as_rule = defined $given_pattern ? { pattern => $given_pattern, except => $given_except } : ();
+        if ( defined $given_unless_line_matches && !defined $given_pattern ) {
+            confess 'unless_line_matches requires pattern';
+        }
+
+        my %pattern_rule = (
+            pattern             => $given_pattern,
+            unless_file_matches => $given_unless_file_matches,
+            unless_line_matches => $given_unless_line_matches,
+        );
+
+        defined $given_pattern ? \%pattern_rule : ();
+    };
 
     my @given = ( @pattern_as_rule, @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
@@ -299,17 +315,22 @@ sub _process_rules {
     my @rules;
 
     for my $i ( 0 .. $#given ) {
-        my %given_rule = %{ $given[$i] };
-        my $name       = delete $given_rule{name};
-        my $pattern    = delete $given_rule{pattern};
-        my $except     = delete $given_rule{except};
+        my %given_rule          = %{ $given[$i] };
+        my $name                = delete $given_rule{name};
+        my $pattern             = delete $given_rule{pattern};
+        my $unless_file_matches = delete $given_rule{unless_file_matches};
+        my $unless_line_matches = delete $given_rule{unless_line_matches};
 
         confess "rule has unrecognized keys: @{[ sort keys %given_rule ]}" if keys %given_rule;
 
         confess 'rule pattern must be a Regexp (qr//)' if !is_regexp($pattern);
 
-        if ( defined $except && !is_regexp($except) ) {
-            confess 'rule except must be a Regexp (qr//)';
+        if ( defined $unless_file_matches && !is_regexp($unless_file_matches) ) {
+            confess 'rule unless_file_matches must be a Regexp (qr//)';
+        }
+
+        if ( defined $unless_line_matches && !is_regexp($unless_line_matches) ) {
+            confess 'rule unless_line_matches must be a Regexp (qr//)';
         }
 
         $name
@@ -317,10 +338,21 @@ sub _process_rules {
             : @given == 1       ? 'the pattern'
             :                     'rule ' . ( $i + 1 );
 
+        my $pattern_with_m             = _with_m($pattern);
+        my $unless_line_matches_with_m = defined $unless_line_matches ? _with_m($unless_line_matches) : undef;
+
+        # unless_line_matches folded into pattern: at start of a line it
+        # doesn't match, pattern matches from somewhere on it. Pattern may
+        # run on past the line, as its own flags allow.
+        my $breaking_pattern
+            = defined $unless_line_matches
+            ? qr/ ^ (?! [^\n]* $unless_line_matches_with_m ) (?= [^\n]* $pattern_with_m ) /xm
+            : $pattern_with_m;
+
         my %rule = (
-            name    => $name,
-            pattern => _with_m($pattern),
-            except  => ( defined $except ? _with_m($except) : undef ),
+            name                => $name,
+            pattern             => $breaking_pattern,
+            unless_file_matches => ( defined $unless_file_matches ? _with_m($unless_file_matches) : undef ),
         );
 
         push @rules, \%rule;
@@ -490,10 +522,11 @@ Test::CodeAudit - Grep-style code audits as tests
     ) or diag 'Use My::JSON, which sets our encoding defaults.';
 
     ok_code_audit(
-        name          => 'Always use safe_fork() over fork()',
-        pattern       => qr{^(?!\s*#)(?!.*safe_fork exception).*\bfork\(\)},
-        directory     => [ 'lib', 'bin' ],
-        exclude_paths => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
+        name                => 'Always use safe_fork() over fork()',
+        pattern             => qr/^[^#]*\bfork\(\)/,
+        unless_line_matches => qr/# safe_fork exception/,
+        directory           => [ 'lib', 'bin' ],
+        exclude_paths       => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 
     ok_code_audit(
@@ -520,10 +553,11 @@ It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
 text must not appear here". It does not parse Perl, needs only core modules and
 L<Path::Tiny>, and runs on Perl 5.10 and later.
 
-Because a pattern sees the whole file, one regex can express a ban, or a ban
-with an opt-out comment on the same line (a negative lookahead). An
-L<except|/except> pattern adds the "has this but lacks that" checks, such as a
-script without C<use strict>, and opt-outs that cover the whole file.
+Because a pattern sees the whole file, one regex can express a ban. An
+L</unless_line_matches> pattern excuses a match on a line marked as allowed,
+such as one with an opt-out comment. An L</unless_file_matches> pattern adds
+the "has this but lacks that" checks, such as a script without C<use strict>,
+and opt-outs that cover the whole file.
 
 =head1 FUNCTIONS
 
@@ -602,39 +636,83 @@ as Latin-1, and fails the audit only if a pattern matches it.
 A compiled regular expression (C<qr//>), matched against each file's whole
 text, decoded to characters as L</READING FILES> describes. C</m> is added if
 missing, so C<^> and C<$> match at line boundaries; other modifiers are kept. A C<pattern> is a rule with only this pattern, and
-C<except> if given, put first in C<rules>.
+C<unless_line_matches> and C<unless_file_matches> if given, put first in
+C<rules>.
 
-=item except
+=item unless_line_matches
 
-A C<qr//>, given C</m> like C<pattern>, that excuses a file the pattern
-matches: a file breaks the rule only when C<pattern> matches and C<except>
-does not. Both see the whole file, so an exception covers the whole file for
-that rule. It requires C<pattern>; for rules, give each its own C<except>.
+A C<qr//>, given C</m> like C<pattern>, that excuses a match on a marked line:
+a match doesn't count when the line it starts on also matches
+C<unless_line_matches>. A file breaks the rule only when C<pattern> matches
+somewhere else. Use it for "ban this, except on lines marked as allowed":
+
+    ok_code_audit(
+        name                => 'log through My::Log, not print STDERR',
+        pattern             => qr/\bprint\s+STDERR\b/,
+        unless_line_matches => qr/# audit-ok/,
+        directory           => 'lib',
+    );
+
+Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
+C<print STDERR> in the same file still fails it. A match may run on past the
+line it starts on, as C<pattern> allows, but only its first line is checked,
+so a match that starts on a marked line can't hide one that starts on a later
+line. It requires C<pattern>; for rules, give each its own
+C<unless_line_matches>.
+
+C<unless_line_matches> is combined with C<pattern> into one regular
+expression, which has two consequences:
+
+=over 4
+
+=item *
+
+C<unless_line_matches> is matched from the start of the line, and nothing
+stops it there: C<\s>, C<\n> or C</s> can carry it onto the next line, so a
+mark there would excuse this line. Keep it to the line, with C<[ \t]> in place
+of C<\s>.
+
+=item *
+
+If C<unless_line_matches> has capturing groups, a numbered backreference in
+C<pattern>, such as C<\1>, refers to the wrong group. Use a relative one,
+such as C<\g{-1}>, or a named one.
+
+=back
+
+=item unless_file_matches
+
+A C<qr//>, given C</m> like C<pattern>, that excuses a whole file: a file
+breaks the rule only when C<pattern> matches it and C<unless_file_matches>
+does not. It requires C<pattern>; for rules, give each its own
+C<unless_file_matches>.
 
 Use it for "has this but lacks that":
 
     ok_code_audit(
-        name      => 'files that croak load Carp',
-        pattern   => qr/\b(?:croak|confess)\b/,
-        except    => qr/^use Carp\b/,
-        directory => 'lib',
+        name                => 'files that croak load Carp',
+        pattern             => qr/\b(?:croak|confess)\b/,
+        unless_file_matches => qr/^use Carp\b/,
+        directory           => 'lib',
     );
 
-and for an opt-out comment that covers the file:
+and for an opt-out comment that covers the file, where
+L</unless_line_matches> would mark each line:
 
     ok_code_audit(
-        name      => 'store data with Sereal, not Storable',
-        pattern   => qr/\bStorable\b/,
-        except    => qr/# audit-ok: Storable/,
-        directory => 'lib',
+        name                => 'store data with Sereal, not Storable',
+        pattern             => qr/\bStorable\b/,
+        unless_file_matches => qr/# audit-ok: Storable/,
+        directory           => 'lib',
     );
 
 =item rules
 
 An array reference of rules, each a hash reference with a C<pattern> (a
-C<qr//>, given C</m> as above), an optional C<except> (as above) and an
-optional C<name>. An unnamed rule is shown as its pattern, or by number when
-the test has a C<name>; see L</OUTPUT>. A file fails if it breaks any rule,
+C<qr//>, given C</m> as above), an optional C<unless_line_matches> and
+C<unless_file_matches> (as above) and an optional C<name>. An unnamed rule is
+shown as its pattern, or by number when the test has a C<name>; see
+L</OUTPUT>. A file fails if it breaks any rule,
 and the output names the rules each file broke. Use it when one policy can be
 broken several ways. At least one rule, or a C<pattern>, is required.
 
@@ -650,8 +728,10 @@ A mistake in the arguments is a bug in the test file, so the call dies
 an unrecognized argument, a root that cannot be found or is not a directory, a
 C<directory> that is missing or an empty list, a directory that does not exist
 or is not a directory, an C<exclude_paths> entry that does not exist, no
-C<pattern> or C<rules>, a pattern or C<except> that is not a C<qr//>,
-C<except> without C<pattern>, and a rule with an unrecognized key.
+C<pattern> or C<rules>, a pattern, C<unless_line_matches> or
+C<unless_file_matches> that is not a C<qr//>, C<unless_line_matches> or
+C<unless_file_matches> without C<pattern>, and a rule with an unrecognized
+key.
 
 =head2 ROOT_MARKERS
 
