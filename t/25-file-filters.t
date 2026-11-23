@@ -67,7 +67,7 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
             args          => [ directory => 'lib' ],
             expected_diag => join( "\n",
                 "  3 of 4 files under lib match ${\ qr/File::Temp/ }:",
-                ( map {"    $_"} qw(lib/Dirty.pm lib/Legacy/Old.pm lib/Notes.txt) ),
+                ( map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2 lib/Notes.txt:1) ),
                 '' ),
         },
         {   test_name      => 'several directories, sorted together',

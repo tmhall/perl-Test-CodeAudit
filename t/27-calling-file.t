@@ -71,7 +71,7 @@ END_SCRIPT
 
     script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
     script_stderr_like(
-        qr/^\#\s+1 of 2 files under \. match .*:\n\#\s+lib\/Bad\.pm\n(?!\#\s{4})/m,
+        qr/^\#\s+1 of 2 files under \. match .*:\n\#\s+lib\/Bad\.pm:1\n(?!\#\s{4})/m,
         "$test_name: lists only lib/Bad.pm, and does not count the calling file"
     );
 

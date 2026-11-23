@@ -198,7 +198,7 @@ END_SCRIPT
         my $script_path = $script->relative->stringify;
 
         script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
-        script_stderr_like( qr/^\#\s+1 of 2 .*:\n\#\s+whitespace\/nbsp\.txt\n(?!\#\s{4})/m,
+        script_stderr_like( qr/^\#\s+1 of 2 .*:\n\#\s+whitespace\/nbsp\.txt:1\n(?!\#\s{4})/m,
             "$test_name: lists only the no-break space" );
     }
 };
