@@ -40,16 +40,15 @@ sub VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
 sub ok_code_audit {
     my %args = @_;
 
-    my $given_root     = delete $args{root};
-    my $directory      = delete $args{directory} // confess 'directory is required';
-    my $exclude_paths  = delete $args{exclude_paths};
-    my $include_exts   = delete $args{include_exts};
-    my $exclude_exts   = delete $args{exclude_exts};
-    my $exclude_binary = delete $args{exclude_binary};
-    my $pattern        = delete $args{pattern};
-    my $except         = delete $args{except};
-    my $rules          = delete $args{rules};
-    my $name           = delete $args{name};
+    my $given_root    = delete $args{root};
+    my $directory     = delete $args{directory} // confess 'directory is required';
+    my $exclude_paths = delete $args{exclude_paths};
+    my $include_exts  = delete $args{include_exts};
+    my $exclude_exts  = delete $args{exclude_exts};
+    my $pattern       = delete $args{pattern};
+    my $except        = delete $args{except};
+    my $rules         = delete $args{rules};
+    my $name          = delete $args{name};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
@@ -74,7 +73,6 @@ sub ok_code_audit {
         excluded_paths => \%excluded_paths,
         included_exts  => $included_exts,
         excluded_exts  => $excluded_exts,
-        exclude_binary => $exclude_binary,
     );
 
     # Files matching a rule, with the rules they match. Unreadable file dies.
@@ -377,7 +375,6 @@ sub _find_files {
     my $excluded_paths = delete $args{excluded_paths};
     my $included_exts  = delete $args{included_exts};
     my $excluded_exts  = delete $args{excluded_exts};
-    my $exclude_binary = delete $args{exclude_binary};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
@@ -408,8 +405,6 @@ sub _find_files {
         return if $included_exts && !$included_exts->{$ext};
         return if $excluded_exts && $excluded_exts->{$ext};
 
-        return if $exclude_binary && _is_binary($path);
-
         $found{$path} = $path;
     };
 
@@ -420,21 +415,6 @@ sub _find_files {
     my @files = map { $found{$_} } sort keys %found;
 
     return @files;
-}
-
-# Binary, by git's rule: a NUL byte in the first 8000 bytes. A guess: UTF-16
-# text counts as binary, and a binary file with no early NUL doesn't.
-sub _is_binary {
-    my ($path) = @_;
-
-    my $fh = $path->openr_raw;
-
-    defined( read $fh, my $head, 8000 )
-        or confess "could not read '$path': $!";
-
-    my $is_binary = index( $head, "\0" ) >= 0;
-
-    return $is_binary;
 }
 
 # File's text as characters: in encoding its BOM names; else UTF-8 if valid;
@@ -578,19 +558,14 @@ with these extensions are searched.
 
 An array reference of extensions. Files with these extensions are skipped.
 With neither C<include_exts> nor C<exclude_exts>, every file is searched.
-Binary files are searched too unless you exclude them, by extension here or
-with C<exclude_binary>.
 
-=item exclude_binary
+Binary files are searched too. Leave them out by extension, here or with
+C<include_exts>:
 
-A true value skips binary files, and leaves them out of the count of files
-searched. Off by default: every file you ask for is searched, whatever its
-encoding, so it is usually better to choose files by extension.
+    exclude_exts => [qw(zip tar gz png)],
 
-A file counts as binary if its first 8000 bytes contain a NUL byte, the rule
-git uses. This is a guess, and can be wrong both ways: UTF-16 or UTF-32 text
-contains NULs, so it is skipped, and a binary file with no NUL near its start
-is searched.
+A binary file that is searched is read as L</READING FILES> describes, usually
+as Latin-1, and fails the audit only if a pattern matches it.
 
 =item pattern
 
