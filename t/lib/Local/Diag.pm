@@ -10,7 +10,7 @@ BEGIN {
 
 use Exporter 5.57 qw(import);
 
-# Files a failing ok_code_audit lists, in order, each once: lines indented
+# Files a failing code_audit_ok lists, in order, each once: lines indented
 # four spaces, as file:line, followed by ": " and the rule broken when there
 # is more than one rule, a line per rule
 sub files_listed_in_diag {

@@ -68,7 +68,7 @@ for my $file ( sort keys %contents ) {
     $path->spew_raw( $contents{$file} );
 }
 
-subtest 'ok_code_audit(pattern => ?, ...) matches decoded characters' => sub {
+subtest 'code_audit_ok(pattern => ?, ...) matches decoded characters' => sub {
     my @cases = (
         {   test_name      => 'a \x{...} escape matches UTF-8 text',
             pattern        => qr/\x{2019}/,
@@ -146,7 +146,7 @@ subtest 'ok_code_audit(pattern => ?, ...) matches decoded characters' => sub {
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 
         my ( undef, $result )
-            = run_tests( sub { ok_code_audit( root => $temp_dir, directory => 'files', pattern => $pattern ) } );
+            = run_tests( sub { code_audit_ok( root => $temp_dir, directory => 'files', pattern => $pattern ) } );
 
         is( $result->{ok} ? 1 : 0, @$expected_files ? 0 : 1, "$test_name: fails only when files are listed" );
 
@@ -158,7 +158,7 @@ subtest 'ok_code_audit(pattern => ?, ...) matches decoded characters' => sub {
 # use v5.12 or later turns on Unicode rules for \s in the calling file's
 # patterns. Matching decoded characters, the result is the same either way:
 # \s matches a Latin-1 no-break space, and never the A0 byte inside à.
-subtest 'ok_code_audit(...) from a calling file with and without use v5.12' => sub {
+subtest 'code_audit_ok(...) from a calling file with and without use v5.12' => sub {
     if ( $] < 5.012 ) {
         plan skip_all => 'use v5.12 needs Perl 5.12 or later';
     }
@@ -190,7 +190,7 @@ use strict;
 use warnings;
 use Test::More tests => 1;
 use Test::CodeAudit;
-ok_code_audit( root => '..', directory => 'whitespace', pattern => qr/\\s/ );
+code_audit_ok( root => '..', directory => 'whitespace', pattern => qr/\\s/ );
 END_SCRIPT
 
         # Test::Script wants path relative to cwd, forward slashes, as

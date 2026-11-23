@@ -1,12 +1,12 @@
 # perl-Test-CodeAudit
 
-`Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `ok_code_audit` call searches directories for a pattern and fails if any file matches, listing them all. It is a lightweight companion to Perl::Critic: core modules and Path::Tiny only, Perl 5.10 and later.
+`Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `code_audit_ok` call searches directories for a pattern and fails if any file matches, listing them all. It is a lightweight companion to Perl::Critic: core modules and Path::Tiny only, Perl 5.10 and later.
 
 ```perl
 use Test::More tests => 1;
 use Test::CodeAudit;
 
-ok_code_audit(
+code_audit_ok(
     name                => 'Always use safe_fork() over fork()',
     pattern             => qr/^[^#]*\bfork\(\)/,
     unless_line_matches => qr/# safe_fork exception/,
