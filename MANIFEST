@@ -10,6 +10,7 @@ t/25-file-filters.t
 t/26-vcs-dirs.t
 t/27-calling-file.t
 t/28-binary-files.t
+t/29-file-encodings.t
 t/30-matching.t
 t/40-tap-output.t
 t/fixtures/repo/bin/README

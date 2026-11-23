@@ -13,6 +13,7 @@ my %args = (
     MIN_PERL_VERSION => '5.010',
     PREREQ_PM        => {
         'Carp'          => 0,
+        'Encode'        => '2.23',
         'Exporter'      => '5.57',
         'File::Find'    => 0,
         'Path::Tiny'    => '0.079',
