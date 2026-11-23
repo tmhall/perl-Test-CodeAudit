@@ -14,6 +14,7 @@ BEGIN {
 
 use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
 use Carp qw(confess);
+use Encode qw(decode FB_CROAK LEAVE_SRC);
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -81,7 +82,7 @@ sub ok_code_audit {
         my @found;
 
         for my $file (@files) {
-            my $text = $file->slurp_raw;
+            my $text = _decoded_text($file);
 
             # Broken: pattern matches, and except, if any, doesn't
             my @matching_rules;
@@ -436,6 +437,34 @@ sub _is_binary {
     return $is_binary;
 }
 
+# File's text as characters: in encoding its BOM names; else UTF-8 if valid;
+# else Latin-1, a char per byte. BOM kept as \x{FEFF}, line endings as is.
+sub _decoded_text {
+    my ($file) = @_;
+
+    my $bytes = $file->slurp_raw;
+
+    # Explicit LE/BE names: 'UTF-16' and 'UTF-32' would strip BOM. UTF-32LE
+    # before UTF-16LE: FF FE 00 00 starts with FF FE. BOMs are bytes, so
+    # numeric escapes.
+    my @bom_encodings = (    ## no critic (ValuesAndExpressions::ProhibitEscapedCharacters)
+        { bom => "\xEF\xBB\xBF",     encoding => 'UTF-8' },
+        { bom => "\xFF\xFE\x00\x00", encoding => 'UTF-32LE' },
+        { bom => "\x00\x00\xFE\xFF", encoding => 'UTF-32BE' },
+        { bom => "\xFF\xFE",         encoding => 'UTF-16LE' },
+        { bom => "\xFE\xFF",         encoding => 'UTF-16BE' },
+    );
+
+    my ($bom_encoding) = map { $_->{encoding} } grep { index( $bytes, $_->{bom} ) == 0 } @bom_encodings;
+
+    my $decoded_text
+        = $bom_encoding
+        ? decode( $bom_encoding, $bytes )
+        : eval { decode( 'UTF-8', $bytes, FB_CROAK | LEAVE_SRC ) } // decode( 'ISO-8859-1', $bytes );
+
+    return $decoded_text;
+}
+
 1;
 
 __END__
@@ -566,8 +595,8 @@ is searched.
 =item pattern
 
 A compiled regular expression (C<qr//>), matched against each file's whole
-text. C</m> is added if missing, so C<^> and C<$> match at line boundaries;
-other modifiers are kept. A C<pattern> is a rule with only this pattern, and
+text, decoded to characters as L</READING FILES> describes. C</m> is added if
+missing, so C<^> and C<$> match at line boundaries; other modifiers are kept. A C<pattern> is a rule with only this pattern, and
 C<except> if given, put first in C<rules>.
 
 =item except
@@ -691,6 +720,70 @@ an audit skips.
 
 Every call needs a root, even with only absolute paths, because listed files
 are shown relative to it. If no root is found, the call dies.
+
+=head1 READING FILES
+
+Each file is decoded to characters before it is matched, so a pattern sees
+characters, not bytes. The encoding is the first of these that applies:
+
+=over 4
+
+=item 1.
+
+A byte-order mark (BOM) at the start of the file: the encoding it names,
+UTF-8, UTF-16 or UTF-32, big- or little-endian.
+
+=item 2.
+
+With no BOM, UTF-8, if the file is valid UTF-8. Plain ASCII files are, and
+behave as they would if read as bytes.
+
+=item 3.
+
+Otherwise Latin-1, one character per byte. This never fails, and ASCII
+patterns still match.
+
+=back
+
+Nothing else changes. A BOM stays in the text as the character
+C<\x{FEFF}>, and line endings are kept as they are, so audits can ban a BOM
+with C<qr/\A\x{FEFF}/> or CRLF line endings with C<qr/\r\n/>.
+
+Some consequences:
+
+=over 4
+
+=item *
+
+A pattern with non-ASCII characters in it belongs under C<use utf8>, so that a
+curly quote typed in a C<qr//> is the one character it looks like. Without
+C<use utf8>, the pattern holds the bytes of the quote's UTF-8 encoding, each
+read as a character, and matches something else. Escapes such as
+C<qr/\x{2019}/> work either way.
+
+=item *
+
+C<$> doesn't match before the C<\r> of a CRLF line ending. Use C<\r?$> to
+match the end of a line with either ending.
+
+=item *
+
+A pattern anchored at the start of the file sees a BOM as C<\x{FEFF}>. Allow
+one with C<\A\x{FEFF}?>.
+
+=item *
+
+UTF-16 and UTF-32 without a BOM are not recognized. Such a file is read by
+step 2 or 3, one character per byte, so a NUL sits between the letters of
+ASCII text, and a pattern won't match it.
+
+=item *
+
+On Windows, git's C<core.autocrlf> setting can give a checkout CRLF line
+endings that the repository doesn't have, so an audit that bans CRLF can fail
+there and pass elsewhere.
+
+=back
 
 =head1 OUTPUT
 
