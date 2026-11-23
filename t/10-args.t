@@ -13,15 +13,15 @@ use Test::CodeAudit;
 # Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting)
 
-# Bad args, or a file it can't read: ok_code_audit dies, records nothing.
+# Bad args, or a file it can't read: code_audit_ok dies, records nothing.
 # Valid args record one result. Two tests per case: dies or not, then
 # message or result count.
 
 my @base = ( directory => 'fixtures/repo/lib', root => '.' );
 
-# Call ok_code_audit with args. expected_exception: dies, message matches.
+# Call code_audit_ok with args. expected_exception: dies, message matches.
 # expected_results_count: lives, records that many results.
-sub ok_code_audit_args_validation {
+sub code_audit_ok_args_validation {
     my %args = @_;
 
     my $test_name               = delete $args{test_name} // confess 'test_name is required';
@@ -38,7 +38,7 @@ sub ok_code_audit_args_validation {
     my @results;
 
     my $lived = eval {
-        ( undef, @results ) = run_tests( sub { ok_code_audit(@$args) } );
+        ( undef, @results ) = run_tests( sub { code_audit_ok(@$args) } );
         1;
     };
     my $exception = $@;
@@ -58,7 +58,7 @@ sub ok_code_audit_args_validation {
     return;
 }
 
-subtest 'ok_code_audit([invalid args])' => sub {
+subtest 'code_audit_ok([invalid args])' => sub {
     my @cases = (
         {   test_name          => 'unrecognized argument',
             args               => [ @base, pattern => qr/x/, colour => 'red' ],
@@ -76,10 +76,10 @@ subtest 'ok_code_audit([invalid args])' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(root => ?, ...)' => sub {
+subtest 'code_audit_ok(root => ?, ...)' => sub {
     my @cases = (
         {   test_name          => 'a root that does not exist',
             args               => [ pattern => qr/x/, directory => 'lib', root => 'fixtures/missing' ],
@@ -94,10 +94,10 @@ subtest 'ok_code_audit(root => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(directory => ?, ...)' => sub {
+subtest 'code_audit_ok(directory => ?, ...)' => sub {
     my @cases = (
         {   test_name          => 'no directory argument',
             args               => [ pattern => qr/x/ ],
@@ -119,11 +119,11 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
 # A stale exclusion would silently cover a new file added at that path
-subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
+subtest 'code_audit_ok(exclude_paths => ?, ...)' => sub {
     my @cases = (
         {   test_name => 'a path that does not exist, even among others that do',
             args => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', 'fixtures/repo/lib/Gone.pm' ] ],
@@ -133,10 +133,10 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
+subtest 'code_audit_ok(pattern => ?, rules => ?, ...)' => sub {
     my @cases = (
         {   test_name          => 'neither pattern nor rules',
             args               => [@base],
@@ -194,10 +194,10 @@ subtest 'ok_code_audit(pattern => ?, rules => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(...) on an unreadable file' => sub {
+subtest 'code_audit_ok(...) on an unreadable file' => sub {
     my $unreadable_dir = Path::Tiny->tempdir;
     my $unreadable     = $unreadable_dir->child('Secret.pm')->touch;
     $unreadable->chmod(0000);
@@ -214,10 +214,10 @@ subtest 'ok_code_audit(...) on an unreadable file' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };
 
-subtest 'ok_code_audit([valid args])' => sub {
+subtest 'code_audit_ok([valid args])' => sub {
     my @cases = (
         {   test_name              => 'a pattern that matches nothing',
             args                   => [ @base, pattern => qr/never appears anywhere/ ],
@@ -231,5 +231,5 @@ subtest 'ok_code_audit([valid args])' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_args_validation(%$_) for @cases;
+    code_audit_ok_args_validation(%$_) for @cases;
 };

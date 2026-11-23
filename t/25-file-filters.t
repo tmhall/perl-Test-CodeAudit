@@ -28,10 +28,10 @@ use Local::Diag qw(files_listed_in_diag);
 my $fixture_repo = path($FindBin::Bin)->child('fixtures/repo')->realpath;
 my $file_temp    = qr/File::Temp/;
 
-# Call ok_code_audit on fixture tree with args, looking for File::Temp.
+# Call code_audit_ok on fixture tree with args, looking for File::Temp.
 # expected_diag: fails with exactly that diag. expected_files: lists those
 # files; fails, or passes if none.
-sub ok_code_audit_file_filters {
+sub code_audit_ok_file_filters {
     my %args = @_;
 
     my $test_name      = delete $args{test_name} // confess 'test_name is required';
@@ -41,7 +41,7 @@ sub ok_code_audit_file_filters {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    my ( undef, $result ) = run_tests( sub { ok_code_audit( root => 'fixtures/repo', pattern => $file_temp, @$args ) } );
+    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => 'fixtures/repo', pattern => $file_temp, @$args ) } );
 
     my $expected_outcome = ( defined $expected_diag || @$expected_files ) ? 'fails'  : 'passes';
     my $outcome          = $result->{ok}                                  ? 'passes' : 'fails';
@@ -57,7 +57,7 @@ sub ok_code_audit_file_filters {
     return;
 }
 
-subtest 'ok_code_audit(directory => ?, ...)' => sub {
+subtest 'code_audit_ok(directory => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'every file by default',
             args           => [ directory => 'lib' ],
@@ -94,10 +94,10 @@ subtest 'ok_code_audit(directory => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_file_filters(%$_) for @cases;
+    code_audit_ok_file_filters(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(include_exts => ?, exclude_exts => ?, ...)' => sub {
+subtest 'code_audit_ok(include_exts => ?, exclude_exts => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'include_exts',
             args           => [ directory => 'lib', include_exts => ['pm'] ],
@@ -127,10 +127,10 @@ subtest 'ok_code_audit(include_exts => ?, exclude_exts => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_file_filters(%$_) for @cases;
+    code_audit_ok_file_filters(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
+subtest 'code_audit_ok(exclude_paths => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'a directory',
             args           => [ directory => 'lib', exclude_paths => ['lib/Legacy'] ],
@@ -152,7 +152,7 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_file_filters(%$_) for @cases;
+    code_audit_ok_file_filters(%$_) for @cases;
 };
 
 # An exclusion spelled differently from the file it names still excludes it,
@@ -164,7 +164,7 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
 #   lib/cafe.pm         é as e plus an accent (NFD), excluded as one char (NFC)
 #
 # Where the other spelling doesn't exist, as on Linux, the case is skipped.
-subtest 'ok_code_audit(exclude_paths => ?, ...) spelled differently from the file' => sub {
+subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the file' => sub {
     my $temp     = Path::Tiny->tempdir;
     my $temp_dir = $temp->realpath;
 
@@ -203,7 +203,7 @@ subtest 'ok_code_audit(exclude_paths => ?, ...) spelled differently from the fil
 
             my ( undef, $result ) = run_tests(
                 sub {
-                    ok_code_audit(
+                    code_audit_ok(
                         root          => $temp_dir,
                         pattern       => $file_temp,
                         directory     => 'lib',
@@ -227,7 +227,7 @@ subtest 'ok_code_audit(exclude_paths => ?, ...) spelled differently from the fil
 #   lib/Gone.pm   a link to a file that doesn't exist
 #
 # Skipped where symbolic links can't be made.
-subtest 'ok_code_audit(directory => ?, ...) skips a dangling link' => sub {
+subtest 'code_audit_ok(directory => ?, ...) skips a dangling link' => sub {
     plan tests => 2;
 
     my $temp     = Path::Tiny->tempdir;
@@ -244,7 +244,7 @@ SKIP: {
 
         my ( undef, $result ) = run_tests(
             sub {
-                ok_code_audit(
+                code_audit_ok(
                     root      => $temp_dir,
                     pattern   => $file_temp,
                     directory => 'lib',

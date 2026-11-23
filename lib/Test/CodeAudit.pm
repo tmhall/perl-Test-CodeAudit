@@ -9,7 +9,7 @@ our $VERSION = '0.01';
 
 BEGIN {
     # Export assertion by default, like Test::More
-    our @EXPORT = qw(ok_code_audit);    ## no critic (Modules::ProhibitAutomaticExportation)
+    our @EXPORT = qw(code_audit_ok);    ## no critic (Modules::ProhibitAutomaticExportation)
 }
 
 use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
@@ -38,7 +38,7 @@ sub TEST_DIRS { return qw(t xt qa) }
 sub VCS_ROOT_MARKERS      { return qw(.git .hg .bzr) }
 sub VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
 
-sub ok_code_audit {
+sub code_audit_ok {
     my %args = @_;
 
     my $given_root          = delete $args{root};
@@ -54,7 +54,7 @@ sub ok_code_audit {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $calling_file        = _file_calling_ok_code_audit();
+    my $calling_file        = _file_calling_code_audit_ok();
     my $root                = _process_root( $given_root, $calling_file );
     my @directories         = _process_directories( $directory, $root );
     my %excluded_identities = _process_exclude_paths( $exclude_paths, $root, $calling_file );
@@ -154,26 +154,26 @@ sub ok_code_audit {
     return $ok;
 }
 
-# File that called ok_code_audit, per $Test::Builder::Level: wrapper raises
+# File that called code_audit_ok, per $Test::Builder::Level: wrapper raises
 # level, gets its caller. Capped at outermost caller. Undef if not a file,
-# as in string eval. Finds ok_code_audit's frame on the stack, so works
+# as in string eval. Finds code_audit_ok's frame on the stack, so works
 # from any helper depth inside it.
-sub _file_calling_ok_code_audit {
-    my $ok_code_audit_sub = __PACKAGE__ . '::ok_code_audit';
+sub _file_calling_code_audit_ok {
+    my $code_audit_ok_sub = __PACKAGE__ . '::code_audit_ok';
 
     my @caller;
-    my $ok_code_audit_frame = 0;
+    my $code_audit_ok_frame = 0;
     while (1) {
-        @caller = caller($ok_code_audit_frame)
-            or confess "_file_calling_ok_code_audit must be called from within $ok_code_audit_sub";
+        @caller = caller($code_audit_ok_frame)
+            or confess "_file_calling_code_audit_ok must be called from within $code_audit_ok_sub";
 
-        last if $caller[3] eq $ok_code_audit_sub;
-        $ok_code_audit_frame++;
+        last if $caller[3] eq $code_audit_ok_sub;
+        $code_audit_ok_frame++;
     }
 
-    # Level 1: ok_code_audit's own caller, already in @caller
+    # Level 1: code_audit_ok's own caller, already in @caller
     for my $builder_level ( reverse 1 .. $Test::Builder::Level ) {
-        last if @caller = caller( $ok_code_audit_frame + $builder_level - 1 );
+        last if @caller = caller( $code_audit_ok_frame + $builder_level - 1 );
     }
 
     my $caller_path  = path( $caller[1] )->absolute($CWD_AT_START);
@@ -403,8 +403,8 @@ sub _process_name {
 
     $name
         //= @$rules == 1
-        ? "ok_code_audit: $rules->[0]{name}"
-        : 'ok_code_audit: ' . @$rules . ' rules';
+        ? "code_audit_ok: $rules->[0]{name}"
+        : 'code_audit_ok: ' . @$rules . ' rules';
 
     return $name;
 }
@@ -525,14 +525,14 @@ Test::CodeAudit - Grep-style code audits as tests
     use Test::More tests => 3;
     use Test::CodeAudit;
 
-    ok_code_audit(
+    code_audit_ok(
         name         => 'Load JSON through My::JSON, not JSON::XS',
         pattern      => qr{^\s*use\s+JSON::XS\b},
         directory    => 'lib',
         include_exts => [qw(pm pl)],
     ) or diag 'Use My::JSON, which sets our encoding defaults.';
 
-    ok_code_audit(
+    code_audit_ok(
         name                => 'Always use safe_fork() over fork()',
         pattern             => qr/^[^#]*\bfork\(\)/,
         unless_line_matches => qr/# safe_fork exception/,
@@ -540,7 +540,7 @@ Test::CodeAudit - Grep-style code audits as tests
         exclude_paths       => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 
-    ok_code_audit(
+    code_audit_ok(
         name      => 'tests make their temp directories with temp_dir',
         directory => 't',
         rules     => [
@@ -556,7 +556,7 @@ Test::CodeAudit - Grep-style code audits as tests
 =head1 DESCRIPTION
 
 Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
-file. Each call to L</ok_code_audit> searches one or more directories, matches
+file. Each call to L</code_audit_ok> searches one or more directories, matches
 a pattern against each file's whole text, and records one test result: a pass
 when no file matches, or a failure listing every file that does, with the
 line of its first match.
@@ -573,9 +573,9 @@ and opt-outs that cover the whole file.
 
 =head1 FUNCTIONS
 
-=head2 ok_code_audit
+=head2 code_audit_ok
 
-    ok_code_audit(%arguments) or diag $explanation;
+    code_audit_ok(%arguments) or diag $explanation;
 
 Exported by default. Like L<Test::More>'s C<ok>, it records one test result
 and returns true if no file matched, false otherwise. Put the explanation in
@@ -658,7 +658,7 @@ a match doesn't count when the line it starts on also matches
 C<unless_line_matches>. A file breaks the rule only when C<pattern> matches
 somewhere else. Use it for "ban this, except on lines marked as allowed":
 
-    ok_code_audit(
+    code_audit_ok(
         name                => 'log through My::Log, not print STDERR',
         pattern             => qr/\bprint\s+STDERR\b/,
         unless_line_matches => qr/# audit-ok/,
@@ -701,7 +701,7 @@ C<unless_file_matches>.
 
 Use it for "has this but lacks that":
 
-    ok_code_audit(
+    code_audit_ok(
         name                => 'files that croak load Carp',
         pattern             => qr/\b(?:croak|confess)\b/,
         unless_file_matches => qr/^use Carp\b/,
@@ -711,7 +711,7 @@ Use it for "has this but lacks that":
 and for an opt-out comment that covers the file, where
 L</unless_line_matches> would mark each line:
 
-    ok_code_audit(
+    code_audit_ok(
         name                => 'store data with Sereal, not Storable',
         pattern             => qr/\bStorable\b/,
         unless_file_matches => qr/# audit-ok: Storable/,
@@ -731,8 +731,8 @@ broken several ways. At least one rule, or a C<pattern>, is required.
 
 =item name
 
-The test name. Defaults to C<ok_code_audit: E<lt>rule nameE<gt>> for one
-rule, or C<ok_code_audit: E<lt>nE<gt> rules>.
+The test name. Defaults to C<code_audit_ok: E<lt>rule nameE<gt>> for one
+rule, or C<code_audit_ok: E<lt>nE<gt> rules>.
 
 =back
 
@@ -811,7 +811,7 @@ file's path.
 
 =back
 
-The calling file is the one that called C<ok_code_audit>. A wrapper that
+The calling file is the one that called C<code_audit_ok>. A wrapper that
 raises C<$Test::Builder::Level> by one makes it the wrapper's caller, as it
 does for the failure's file and line. The calling file is also the one file
 an audit skips.

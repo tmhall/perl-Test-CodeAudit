@@ -30,9 +30,9 @@ use Local::Diag qw(files_listed_in_diag);
 #                           with no newline at the end
 #   marked/spanning.pl      my on line 1, marked; my and $DB::single on line 2
 
-# Call ok_code_audit on fixture tree with args. expected_diag: exact diag.
+# Call code_audit_ok on fixture tree with args. expected_diag: exact diag.
 # expected_files: files listed. Fails, or passes if nothing expected.
-sub ok_code_audit_matching {
+sub code_audit_ok_matching {
     my %args = @_;
 
     my $test_name      = delete $args{test_name} // confess 'test_name is required';
@@ -42,7 +42,7 @@ sub ok_code_audit_matching {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    my ( undef, $result ) = run_tests( sub { ok_code_audit( root => 'fixtures/repo', @$args ) } );
+    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => 'fixtures/repo', @$args ) } );
 
     my $expects_matches  = defined $expected_diag ? $expected_diag ne '' : @$expected_files > 0;
     my $expected_outcome = $expects_matches       ? 'fails'              : 'passes';
@@ -59,7 +59,7 @@ sub ok_code_audit_matching {
     return;
 }
 
-subtest 'ok_code_audit(pattern => ?, ...) matches each file whole, with /m added' => sub {
+subtest 'code_audit_ok(pattern => ?, ...) matches each file whole, with /m added' => sub {
     my @cases = (
         {   test_name      => '^ matches at any line, not only the first',
             args           => [ pattern => qr/^use File::Temp/, directory => 'lib', include_exts => ['pm'] ],
@@ -77,10 +77,10 @@ subtest 'ok_code_audit(pattern => ?, ...) matches each file whole, with /m added
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest "ok_code_audit(pattern => ?, ...) keeps the pattern's own modifiers" => sub {
+subtest "code_audit_ok(pattern => ?, ...) keeps the pattern's own modifiers" => sub {
     my @cases = (
         {   test_name      => '/s: . crosses lines',
             args           => [ pattern => qr/package Dirty;.*\$DB::single/s, directory => 'lib' ],
@@ -106,10 +106,10 @@ subtest "ok_code_audit(pattern => ?, ...) keeps the pattern's own modifiers" => 
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
+subtest 'code_audit_ok(pattern => ?, ...) over the whole file' => sub {
     my @cases = (
         {   test_name      => '\A anchors at the start of the file',
             args           => [ pattern => qr/\A#!/, directory => 'bin' ],
@@ -123,10 +123,10 @@ subtest 'ok_code_audit(pattern => ?, ...) over the whole file' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, unless_file_matches => ?, ...) and rules with it' => sub {
+subtest 'code_audit_ok(pattern => ?, unless_file_matches => ?, ...) and rules with it' => sub {
     my @cases = (
         {   test_name => 'a file matching pattern but not unless_file_matches breaks the rule',
             args      => [
@@ -164,10 +164,10 @@ subtest 'ok_code_audit(pattern => ?, unless_file_matches => ?, ...) and rules wi
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, unless_line_matches => ?, ...) and rules with it' => sub {
+subtest 'code_audit_ok(pattern => ?, unless_line_matches => ?, ...) and rules with it' => sub {
     my @cases = (
         {   test_name      => 'a match on a marked line does not count; one on an unmarked line does',
             args           => [ pattern => qr/\$DB::single/, unless_line_matches => qr/# audit-ok/, directory => 'marked' ],
@@ -202,10 +202,10 @@ subtest 'ok_code_audit(pattern => ?, unless_line_matches => ?, ...) and rules wi
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
+subtest 'code_audit_ok(pattern => ?, ...) diagnostics' => sub {
     my @cases = (
         {   test_name     => 'without a name, a match shows the pattern as written and lists the files',
             args          => [ pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
@@ -230,10 +230,10 @@ subtest 'ok_code_audit(pattern => ?, ...) diagnostics' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
+subtest 'code_audit_ok(rules => ?, ...) diagnostics' => sub {
     my @rules = (
         { name    => 'File::Temp', pattern => qr/\bFile::Temp\b/ },
         { name    => 'debugger',   pattern => qr/\$DB::single/ },
@@ -292,10 +292,10 @@ subtest 'ok_code_audit(rules => ?, ...) diagnostics' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(pattern => ?, ...) reports the line of the first match' => sub {
+subtest 'code_audit_ok(pattern => ?, ...) reports the line of the first match' => sub {
     my @cases = (
         {   test_name     => 'a pattern matching several lines reports the first',
             args          => [ name => 'tempdir', pattern => qr/tempdir/, directory => 'lib', include_exts => ['pm'] ],
@@ -345,5 +345,5 @@ subtest 'ok_code_audit(pattern => ?, ...) reports the line of the first match' =
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_matching(%$_) for @cases;
+    code_audit_ok_matching(%$_) for @cases;
 };

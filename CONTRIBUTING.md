@@ -28,7 +28,7 @@ Start the description with `Closes #<number>` so the issue closes on merge; the 
 
 ## Tests
 
-Tests show how the module behaves, so they use only its public interface: they call `ok_code_audit` and check what it reports, never private subs or internal data. `xt/self-audit.t` fails a test file that calls a `Test::CodeAudit::_` sub.
+Tests show how the module behaves, so they use only its public interface: they call `code_audit_ok` and check what it reports, never private subs or internal data. `xt/self-audit.t` fails a test file that calls a `Test::CodeAudit::_` sub.
 
 - Test::Tester's `run_tests` captures a call's result (ok, name and diagnostics) for assertions.
 - Test::Script runs a test script written into a temporary directory, for behavior that depends on where the calling file is, such as finding the root.

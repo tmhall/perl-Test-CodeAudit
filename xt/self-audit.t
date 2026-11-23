@@ -7,14 +7,14 @@ use Test::CodeAudit;
 
 # Dist audits own code
 
-ok_code_audit(
+code_audit_ok(
     name      => 'no debugger breakpoints in lib/',
     pattern   => qr/\$DB::single\b/,
     directory => 'lib',
     )
     or diag 'Remove the breakpoint before committing.';
 
-ok_code_audit(
+code_audit_ok(
     name         => 'no Data::Dumper in lib/',
     pattern      => qr/\bData::Dumper\b/,
     directory    => 'lib',
@@ -22,7 +22,7 @@ ok_code_audit(
     )
     or diag 'Data::Dumper is for debugging; it does not belong in shipped code.';
 
-ok_code_audit(
+code_audit_ok(
     name         => 'every test file uses strict and warnings',
     directory    => [ 't', 'xt' ],
     include_exts => ['t'],
@@ -33,7 +33,7 @@ ok_code_audit(
     )
     or diag 'Start every test file with use strict; and use warnings;';
 
-ok_code_audit(
+code_audit_ok(
     name         => 'every test file declares its plan',
     directory    => [ 't', 'xt' ],
     include_exts => ['t'],
@@ -44,15 +44,15 @@ ok_code_audit(
     )
     or diag 'Declare the plan with tests => N, so a test file that stops early fails.';
 
-ok_code_audit(
+code_audit_ok(
     name         => 'tests use only the public interface',
     directory    => [ 't', 'xt' ],
     include_exts => ['t'],
     pattern      => qr/ \b Test::CodeAudit:: _ \w /x,
     )
-    or diag 'Test behavior through ok_code_audit and what it reports, not through private subs.';
+    or diag 'Test behavior through code_audit_ok and what it reports, not through private subs.';
 
-ok_code_audit(
+code_audit_ok(
     name         => 'test helpers in t/lib are under Local::',
     directory    => 't/lib',
     include_exts => ['pm'],

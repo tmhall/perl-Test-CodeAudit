@@ -16,7 +16,7 @@ use Test::Script;
 #
 #   lib/Bad.pm          the banned word
 #   lib/AuditHelper.pm  a wrapper that raises $Test::Builder::Level
-#   t/audit.t           calls ok_code_audit, so holds the banned word
+#   t/audit.t           calls code_audit_ok, so holds the banned word
 #
 # Searching the whole repo for the banned word lists only lib/Bad.pm, and
 # counts 2 files: the script is skipped, the helper is not.
@@ -35,15 +35,15 @@ use Test::CodeAudit;
 sub audit {
     my @args = @_;
     local $Test::Builder::Level = $Test::Builder::Level + 1;
-    return ok_code_audit(@args);
+    return code_audit_ok(@args);
 }
 1;
 END_HELPER
 
-# Lay out repo in temp dir's repo_dir, write script calling ok_code_audit
+# Lay out repo in temp dir's repo_dir, write script calling code_audit_ok
 # through call to ban FORBIDDEN across the repo, run it. Fails, listing only
 # lib/Bad.pm, of 2 files.
-sub ok_code_audit_skips_calling_file {
+sub code_audit_ok_skips_calling_file {
     my %args = @_;
 
     my $test_name = delete $args{test_name} // confess 'test_name is required';
@@ -78,20 +78,20 @@ END_SCRIPT
     return;
 }
 
-subtest 'ok_code_audit(...) skips the file that called it' => sub {
+subtest 'code_audit_ok(...) skips the file that called it' => sub {
     plan tests => 2;
 
-    ok_code_audit_skips_calling_file(
+    code_audit_ok_skips_calling_file(
         test_name => 'a direct call',
         repo_dir  => 'direct',
-        call      => 'ok_code_audit',
+        call      => 'code_audit_ok',
     );
 };
 
-subtest 'ok_code_audit(...) through a helper that raises $Test::Builder::Level skips the helper\'s caller' => sub {
+subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level skips the helper\'s caller' => sub {
     plan tests => 2;
 
-    ok_code_audit_skips_calling_file(
+    code_audit_ok_skips_calling_file(
         test_name => 'through a helper',
         repo_dir  => 'helper',
         call      => 'AuditHelper::audit',

@@ -32,11 +32,11 @@ delete $ENV{TEST_CODEAUDIT_ROOT};
 # Unique probe names: earlier case's probe can't stand in for this one's
 my $probe_count = 0;
 
-# Lay out tree, write script calling ok_code_audit with args, run it. Pattern
+# Lay out tree, write script calling code_audit_ok with args, run it. Pattern
 # matches only probe files. expected_root (dir under temp dir): probe in its
 # lib/, audit fails listing it relative to root. expected_exception: dies,
 # message matches.
-sub ok_code_audit_root_detection {
+sub code_audit_ok_root_detection {
     my %args = @_;
 
     my $test_name               = delete $args{test_name} // confess 'test_name is required';
@@ -60,7 +60,7 @@ sub ok_code_audit_root_detection {
         write_file_in_temp_dir( "$expected_root/$probe", 'probe' );
     }
 
-    my $call = q{ok_code_audit( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
+    my $call = q{code_audit_ok( name => 'audit', pattern => qr/\Aprobe\z/, } . $args . q{ )};
 
     # String eval: no calling file
     if ($string_eval) {
@@ -93,7 +93,7 @@ END_SCRIPT
     return;
 }
 
-subtest 'ok_code_audit(directory => ?, ...) finds the nearest .git' => sub {
+subtest 'code_audit_ok(directory => ?, ...) finds the nearest .git' => sub {
     my @cases = (
         {   test_name     => 'a .git directory',
             tree          => ['git/.git/HEAD'],
@@ -123,10 +123,10 @@ subtest 'ok_code_audit(directory => ?, ...) finds the nearest .git' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_root_detection(%$_) for @cases;
+    code_audit_ok_root_detection(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(directory => ?, ...) finds the nearest root marker, in priority order' => sub {
+subtest 'code_audit_ok(directory => ?, ...) finds the nearest root marker, in priority order' => sub {
     my @cases = (
         (   map {
                 +{  test_name     => $_,
@@ -147,10 +147,10 @@ subtest 'ok_code_audit(directory => ?, ...) finds the nearest root marker, in pr
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_root_detection(%$_) for @cases;
+    code_audit_ok_root_detection(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(directory => ?, ...) without a root marker finds the parent of the outermost t/, xt/ or qa/' => sub {
+subtest 'code_audit_ok(directory => ?, ...) without a root marker finds the parent of the outermost t/, xt/ or qa/' => sub {
     my @cases = (
         {   test_name     => 'outermost t/',
             script        => 'plain/t/fixtures/t/x.t',
@@ -171,10 +171,10 @@ subtest 'ok_code_audit(directory => ?, ...) without a root marker finds the pare
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_root_detection(%$_) for @cases;
+    code_audit_ok_root_detection(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detection' => sub {
+subtest 'code_audit_ok(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detection' => sub {
     my @cases = (
         {   test_name     => 'a relative root resolves against the calling file',
             tree          => ['git/.git/HEAD'],
@@ -206,10 +206,10 @@ subtest 'ok_code_audit(root => ?, ...) and TEST_CODEAUDIT_ROOT come before detec
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_root_detection(%$_) for @cases;
+    code_audit_ok_root_detection(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(...) dies when no root can be found' => sub {
+subtest 'code_audit_ok(...) dies when no root can be found' => sub {
     my $nowhere = path_in_temp_dir('nothing/here');
 
     my @cases = (
@@ -238,7 +238,7 @@ subtest 'ok_code_audit(...) dies when no root can be found' => sub {
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_root_detection(%$_) for @cases;
+    code_audit_ok_root_detection(%$_) for @cases;
 };
 
 # Why tests can't run in $temp_dir_to_check, or undef if they can. Root-like

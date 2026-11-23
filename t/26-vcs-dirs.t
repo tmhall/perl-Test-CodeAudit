@@ -33,9 +33,9 @@ for my $file ( 'lib/Code.pm', ( map {"$_/config"} @vcs_dirs ), 'lib/vendor/.git/
     write_file($file);
 }
 
-# Call ok_code_audit on temp tree with args, banning FORBIDDEN. Fails,
+# Call code_audit_ok on temp tree with args, banning FORBIDDEN. Fails,
 # listing expected_files.
-sub ok_code_audit_vcs_dirs {
+sub code_audit_ok_vcs_dirs {
     my %args = @_;
 
     my $test_name      = delete $args{test_name}      // confess 'test_name is required';
@@ -44,7 +44,7 @@ sub ok_code_audit_vcs_dirs {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    my ( undef, $result ) = run_tests( sub { ok_code_audit( root => $temp_dir, pattern => qr/FORBIDDEN/, @$args ) } );
+    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => $temp_dir, pattern => qr/FORBIDDEN/, @$args ) } );
 
     ok( !$result->{ok}, "$test_name: fails" );
 
@@ -54,7 +54,7 @@ sub ok_code_audit_vcs_dirs {
     return;
 }
 
-subtest 'ok_code_audit(directory => ?, ...) skips version control below it' => sub {
+subtest 'code_audit_ok(directory => ?, ...) skips version control below it' => sub {
     my @cases = (
         {   test_name      => 'every kind, at the top, nested, and a .git file',
             args           => [ directory => '.' ],
@@ -68,10 +68,10 @@ subtest 'ok_code_audit(directory => ?, ...) skips version control below it' => s
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_vcs_dirs(%$_) for @cases;
+    code_audit_ok_vcs_dirs(%$_) for @cases;
 };
 
-subtest 'ok_code_audit(directory => ?, ...) searches version control given as the directory' => sub {
+subtest 'code_audit_ok(directory => ?, ...) searches version control given as the directory' => sub {
     my @cases;
 
     for my $vcs_dir (@vcs_dirs) {
@@ -90,7 +90,7 @@ subtest 'ok_code_audit(directory => ?, ...) searches version control given as th
 
     plan tests => 2 * @cases;
 
-    ok_code_audit_vcs_dirs(%$_) for @cases;
+    code_audit_ok_vcs_dirs(%$_) for @cases;
 };
 
 sub write_file {
