@@ -1,12 +1,15 @@
 use strict;
 use warnings;
+use charnames qw(:full);
 
-use Test::Tester tests => 3;
+use Test::Tester tests => 4;
 
 use Carp qw(confess);
+use Encode qw(encode_utf8);
 use FindBin ();
 use Path::Tiny qw(path);
 use Test::More;
+use Unicode::Normalize qw(NFC NFD);
 
 use Test::CodeAudit;
 
@@ -152,3 +155,67 @@ subtest 'ok_code_audit(exclude_paths => ?, ...)' => sub {
     ok_code_audit_file_filters(%$_) for @cases;
 };
 
+# An exclusion spelled differently from the file it names still excludes it,
+# on a file system where both spellings reach the file, as on macOS. Laid
+# out in a temp dir, each file holding File::Temp:
+#
+#   lib/Code.pm         searched
+#   lib/Legacy/Old.pm   excluded as lib/legacy, differing in case
+#   lib/cafe.pm         é as e plus an accent (NFD), excluded as one char (NFC)
+#
+# Where the other spelling doesn't exist, as on Linux, the case is skipped.
+subtest 'ok_code_audit(exclude_paths => ?, ...) spelled differently from the file' => sub {
+    my $temp     = Path::Tiny->tempdir;
+    my $temp_dir = $temp->realpath;
+
+    my $cafe     = "lib/caf\N{LATIN SMALL LETTER E WITH ACUTE}.pm";
+    my $nfd_cafe = encode_utf8( NFD($cafe) );
+    my $nfc_cafe = encode_utf8( NFC($cafe) );
+
+    for my $file ( 'lib/Code.pm', 'lib/Legacy/Old.pm', $nfd_cafe ) {
+        $temp_dir->child($file)->touchpath->spew_raw("use File::Temp;\n");
+    }
+
+    my @cases = (
+        {   test_name     => 'differing in case',
+            spelling      => 'lib/legacy',
+            exclude_paths => [ 'lib/legacy', $nfd_cafe ],
+        },
+        {   test_name     => 'differing in Unicode normalization',
+            spelling      => $nfc_cafe,
+            exclude_paths => [ 'lib/Legacy', $nfc_cafe ],
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    for my $case (@cases) {
+        my $test_name     = delete $case->{test_name}     // confess 'test_name is required';
+        my $spelling      = delete $case->{spelling}      // confess 'spelling is required';
+        my $exclude_paths = delete $case->{exclude_paths} // confess 'exclude_paths is required';
+
+        confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
+
+    SKIP: {
+            if ( !$temp_dir->child($spelling)->exists ) {
+                skip "$test_name: the file system tells the spellings apart", 2;
+            }
+
+            my ( undef, $result ) = run_tests(
+                sub {
+                    ok_code_audit(
+                        root          => $temp_dir,
+                        pattern       => $file_temp,
+                        directory     => 'lib',
+                        exclude_paths => $exclude_paths,
+                    );
+                }
+            );
+
+            ok( !$result->{ok}, "$test_name: fails" );
+
+            my @listed = files_listed_in_diag( $result->{diag} );
+            is_deeply( \@listed, ['lib/Code.pm'], "$test_name: excludes the file" );
+        }
+    }
+};
