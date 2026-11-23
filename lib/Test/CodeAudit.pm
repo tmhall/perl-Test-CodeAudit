@@ -346,7 +346,7 @@ sub _process_rules {
         # run on past the line, as its own flags allow.
         my $breaking_pattern
             = defined $unless_line_matches
-            ? qr/ ^ (?! [^\n]*? $unless_line_matches_with_m ) (?= [^\n]*? $pattern_with_m ) /xm
+            ? qr/ ^ (?! [^\n]* $unless_line_matches_with_m ) (?= [^\n]* $pattern_with_m ) /xm
             : $pattern_with_m;
 
         my %rule = (
