@@ -385,8 +385,10 @@ sub _find_files {
     my $wanted = sub {
         my $path = path($File::Find::name);
 
-        # Undef for a dangling link, which is never excluded or given
-        my $identity = _file_identity($path) // '';
+        # Dangling link: nothing to read, and no exclusion can name it
+        return if !$path->exists;
+
+        my $identity = _file_identity($path);
 
         # Version control: not code, unless given as a dir to search.
         # A .git file, as in worktrees, too.
@@ -423,12 +425,12 @@ sub _find_files {
 # Device and inode, so any spelling of a path that reaches the file matches,
 # whatever its case or Unicode normalization. Links followed. Real path if no
 # inode, as on Windows Perls that report 0: else all files would be one.
-# Undef if missing.
+# Callers pass only paths that exist.
 sub _file_identity {
     my ($path) = @_;
 
     my ( $device, $inode ) = stat $path
-        or return;
+        or confess "cannot stat '$path': $!";
 
     my $file_identity
         = $inode

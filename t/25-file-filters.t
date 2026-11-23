@@ -2,7 +2,7 @@ use strict;
 use warnings;
 use charnames qw(:full);
 
-use Test::Tester tests => 4;
+use Test::Tester tests => 5;
 
 use Carp qw(confess);
 use Encode qw(encode_utf8);
@@ -217,5 +217,44 @@ subtest 'ok_code_audit(exclude_paths => ?, ...) spelled differently from the fil
             my @listed = files_listed_in_diag( $result->{diag} );
             is_deeply( \@listed, ['lib/Code.pm'], "$test_name: excludes the file" );
         }
+    }
+};
+
+# A dangling link has nothing to read, so it is skipped, not searched and
+# not an error. Laid out in a temp dir:
+#
+#   lib/Code.pm   holds File::Temp
+#   lib/Gone.pm   a link to a file that doesn't exist
+#
+# Skipped where symbolic links can't be made.
+subtest 'ok_code_audit(directory => ?, ...) skips a dangling link' => sub {
+    plan tests => 2;
+
+    my $temp     = Path::Tiny->tempdir;
+    my $temp_dir = $temp->realpath;
+
+    $temp_dir->child('lib/Code.pm')->touchpath->spew_raw("use File::Temp;\n");
+
+    my $is_link_made = eval { symlink 'Missing.pm', $temp_dir->child('lib/Gone.pm') };
+
+SKIP: {
+        if ( !$is_link_made ) {
+            skip 'symbolic links cannot be made here', 2;
+        }
+
+        my ( undef, $result ) = run_tests(
+            sub {
+                ok_code_audit(
+                    root      => $temp_dir,
+                    pattern   => $file_temp,
+                    directory => 'lib',
+                );
+            }
+        );
+
+        ok( !$result->{ok}, 'a dangling link: fails' );
+
+        my @listed = files_listed_in_diag( $result->{diag} );
+        is_deeply( \@listed, ['lib/Code.pm'], 'a dangling link: lists the files searched' );
     }
 };
