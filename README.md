@@ -7,9 +7,10 @@ use Test::More tests => 1;
 use Test::CodeAudit;
 
 ok_code_audit(
-    name      => 'Always use safe_fork() over fork()',
-    pattern   => qr{^(?!\s*#)(?!.*safe_fork exception).*\bfork\(\)},
-    directory => [ 'lib', 'bin' ],
+    name        => 'Always use safe_fork() over fork()',
+    pattern     => qr/^[^#]*\bfork\(\)/,
+    except_line => qr/# safe_fork exception/,
+    directory   => [ 'lib', 'bin' ],
 ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 ```
 

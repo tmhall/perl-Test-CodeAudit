@@ -15,6 +15,7 @@ BEGIN {
 use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
+use English qw(-no_match_vars);
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -47,6 +48,7 @@ sub ok_code_audit {
     my $exclude_exts  = delete $args{exclude_exts};
     my $pattern       = delete $args{pattern};
     my $except        = delete $args{except};
+    my $except_line   = delete $args{except_line};
     my $rules         = delete $args{rules};
     my $name          = delete $args{name};
 
@@ -62,6 +64,7 @@ sub ok_code_audit {
     my @rules = _process_rules(
         pattern       => $pattern,
         except        => $except,
+        except_line   => $except_line,
         rules         => $rules,
         is_test_named => defined $name,
     );
@@ -82,14 +85,14 @@ sub ok_code_audit {
         for my $file (@files) {
             my $text = _decoded_text($file);
 
-            # Broken: pattern matches, and except, if any, doesn't
+            # Broken: pattern matches on a line except_line doesn't, and
+            # except, if any, doesn't match the file
             my @matching_rules;
 
             for my $rule (@rules) {
-                my $matches_pattern = $text                    =~ $rule->{pattern};
-                my $matches_except  = $rule->{except} && $text =~ $rule->{except};
+                next if $rule->{except} && $text =~ $rule->{except};
 
-                if ( $matches_pattern && !$matches_except ) {
+                if ( _has_unexcused_match( $text, $rule ) ) {
                     push @matching_rules, $rule;
                 }
             }
@@ -139,6 +142,44 @@ sub ok_code_audit {
     }
 
     return $ok;
+}
+
+# Whether rule's pattern matches text other than on a line except_line, if
+# any, matches. Match belongs to line it starts on. Excused match: search
+# again from next line, so a match spanning lines can't hide a later one.
+sub _has_unexcused_match {
+    my ( $text, $rule ) = @_;
+
+    my $pattern     = $rule->{pattern};
+    my $except_line = $rule->{except_line};
+
+    my $has_unexcused_match = 0;
+
+    while ( $text =~ /$pattern/g ) {
+        my $match_start = $LAST_MATCH_START[0];
+
+        # rindex treats position -1 as 0, so match at start needs own case
+        my $line_start = $match_start == 0 ? 0 : rindex( $text, "\n", $match_start - 1 ) + 1;
+        my $line_end   = index $text, "\n", $match_start;
+
+        my $line
+            = $line_end < 0
+            ? substr( $text, $line_start )
+            : substr( $text, $line_start, $line_end - $line_start );
+
+        if ( !$except_line || $line !~ $except_line ) {
+            $has_unexcused_match = 1;
+            last;
+        }
+
+        if ( $line_end < 0 ) {
+            last;
+        }
+
+        pos($text) = $line_end + 1;
+    }
+
+    return $has_unexcused_match;
 }
 
 # File that called ok_code_audit, per $Test::Builder::Level: wrapper raises
@@ -273,25 +314,36 @@ sub _process_exts {
     return \%is_ext;
 }
 
-# Rules: pattern (with except) first, as a rule, then rules arg. At least
+# Rules: pattern (with excepts) first, as a rule, then rules arg. At least
 # one. Unnamed rule named for its pattern, unless test named: pattern may
 # hold a secret, so then "the pattern", or "rule N" among several.
 sub _process_rules {
     my %args = @_;
 
-    my $given_pattern = delete $args{pattern};
-    my $given_except  = delete $args{except};
-    my $given_rules   = delete $args{rules};
-    my $is_test_named = delete $args{is_test_named};
+    my $given_pattern     = delete $args{pattern};
+    my $given_except      = delete $args{except};
+    my $given_except_line = delete $args{except_line};
+    my $given_rules       = delete $args{rules};
+    my $is_test_named     = delete $args{is_test_named};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    # Top-level except belongs to top-level pattern; alone, it would be ignored
+    # Top-level excepts belong to top-level pattern; alone, they'd be ignored
     if ( defined $given_except && !defined $given_pattern ) {
         confess 'except requires pattern';
     }
 
-    my @pattern_as_rule = defined $given_pattern ? { pattern => $given_pattern, except => $given_except } : ();
+    if ( defined $given_except_line && !defined $given_pattern ) {
+        confess 'except_line requires pattern';
+    }
+
+    my %pattern_rule = (
+        pattern     => $given_pattern,
+        except      => $given_except,
+        except_line => $given_except_line,
+    );
+
+    my @pattern_as_rule = defined $given_pattern ? \%pattern_rule : ();
 
     my @given = ( @pattern_as_rule, @{ $given_rules // [] } )
         or confess 'pattern or rules is required';
@@ -299,10 +351,11 @@ sub _process_rules {
     my @rules;
 
     for my $i ( 0 .. $#given ) {
-        my %given_rule = %{ $given[$i] };
-        my $name       = delete $given_rule{name};
-        my $pattern    = delete $given_rule{pattern};
-        my $except     = delete $given_rule{except};
+        my %given_rule  = %{ $given[$i] };
+        my $name        = delete $given_rule{name};
+        my $pattern     = delete $given_rule{pattern};
+        my $except      = delete $given_rule{except};
+        my $except_line = delete $given_rule{except_line};
 
         confess "rule has unrecognized keys: @{[ sort keys %given_rule ]}" if keys %given_rule;
 
@@ -312,15 +365,20 @@ sub _process_rules {
             confess 'rule except must be a Regexp (qr//)';
         }
 
+        if ( defined $except_line && !is_regexp($except_line) ) {
+            confess 'rule except_line must be a Regexp (qr//)';
+        }
+
         $name
             //= !$is_test_named ? "$pattern"
             : @given == 1       ? 'the pattern'
             :                     'rule ' . ( $i + 1 );
 
         my %rule = (
-            name    => $name,
-            pattern => _with_m($pattern),
-            except  => ( defined $except ? _with_m($except) : undef ),
+            name        => $name,
+            pattern     => _with_m($pattern),
+            except      => ( defined $except      ? _with_m($except)      : undef ),
+            except_line => ( defined $except_line ? _with_m($except_line) : undef ),
         );
 
         push @rules, \%rule;
@@ -491,7 +549,8 @@ Test::CodeAudit - Grep-style code audits as tests
 
     ok_code_audit(
         name          => 'Always use safe_fork() over fork()',
-        pattern       => qr{^(?!\s*#)(?!.*safe_fork exception).*\bfork\(\)},
+        pattern       => qr/^[^#]*\bfork\(\)/,
+        except_line   => qr/# safe_fork exception/,
         directory     => [ 'lib', 'bin' ],
         exclude_paths => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
@@ -520,10 +579,11 @@ It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
 text must not appear here". It does not parse Perl, needs only core modules and
 L<Path::Tiny>, and runs on Perl 5.10 and later.
 
-Because a pattern sees the whole file, one regex can express a ban, or a ban
-with an opt-out comment on the same line (a negative lookahead). An
-L<except|/except> pattern adds the "has this but lacks that" checks, such as a
-script without C<use strict>, and opt-outs that cover the whole file.
+Because a pattern sees the whole file, one regex can express a ban. An
+L</except_line> pattern excuses a match on a line marked as allowed,
+such as one with an opt-out comment. An L</except> pattern adds
+the "has this but lacks that" checks, such as a script without C<use strict>,
+and opt-outs that cover the whole file.
 
 =head1 FUNCTIONS
 
@@ -602,7 +662,29 @@ as Latin-1, and fails the audit only if a pattern matches it.
 A compiled regular expression (C<qr//>), matched against each file's whole
 text, decoded to characters as L</READING FILES> describes. C</m> is added if
 missing, so C<^> and C<$> match at line boundaries; other modifiers are kept. A C<pattern> is a rule with only this pattern, and
-C<except> if given, put first in C<rules>.
+C<except_line> and C<except> if given, put first in
+C<rules>.
+
+=item except_line
+
+A C<qr//>, given C</m> like C<pattern>, that excuses a match on a marked line:
+a match doesn't count when the line it starts on, without its newline, also
+matches
+C<except_line>. A file breaks the rule only when C<pattern> matches
+somewhere else. Use it for "ban this, except on lines marked as allowed":
+
+    ok_code_audit(
+        name        => 'log through My::Log, not print STDERR',
+        pattern     => qr/\bprint\s+STDERR\b/,
+        except_line => qr/# audit-ok/,
+        directory   => 'lib',
+    );
+
+Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
+C<print STDERR> in the same file still fails it. After an excused match, the
+search goes on from the next line, so a match that spans several lines can't
+hide one that starts on a later line. It requires C<pattern>; for rules, give
+each its own C<except_line>.
 
 =item except
 
@@ -620,7 +702,8 @@ Use it for "has this but lacks that":
         directory => 'lib',
     );
 
-and for an opt-out comment that covers the file:
+and for an opt-out comment that covers the file, where
+L</except_line> would mark each line:
 
     ok_code_audit(
         name      => 'store data with Sereal, not Storable',
@@ -632,9 +715,10 @@ and for an opt-out comment that covers the file:
 =item rules
 
 An array reference of rules, each a hash reference with a C<pattern> (a
-C<qr//>, given C</m> as above), an optional C<except> (as above) and an
-optional C<name>. An unnamed rule is shown as its pattern, or by number when
-the test has a C<name>; see L</OUTPUT>. A file fails if it breaks any rule,
+C<qr//>, given C</m> as above), an optional C<except_line> and
+C<except> (as above) and an optional C<name>. An unnamed rule is
+shown as its pattern, or by number when the test has a C<name>; see
+L</OUTPUT>. A file fails if it breaks any rule,
 and the output names the rules each file broke. Use it when one policy can be
 broken several ways. At least one rule, or a C<pattern>, is required.
 
@@ -650,8 +734,10 @@ A mistake in the arguments is a bug in the test file, so the call dies
 an unrecognized argument, a root that cannot be found or is not a directory, a
 C<directory> that is missing or an empty list, a directory that does not exist
 or is not a directory, an C<exclude_paths> entry that does not exist, no
-C<pattern> or C<rules>, a pattern or C<except> that is not a C<qr//>,
-C<except> without C<pattern>, and a rule with an unrecognized key.
+C<pattern> or C<rules>, a pattern, C<except_line> or
+C<except> that is not a C<qr//>, C<except_line> or
+C<except> without C<pattern>, and a rule with an unrecognized
+key.
 
 =head2 ROOT_MARKERS
 
