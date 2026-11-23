@@ -52,12 +52,12 @@ sub ok_code_audit {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $calling_file   = _file_calling_ok_code_audit();
-    my $root           = _process_root( $given_root, $calling_file );
-    my @directories    = _process_directories( $directory, $root );
-    my %excluded_paths = _process_exclude_paths( $exclude_paths, $root, $calling_file );
-    my $included_exts  = _process_exts($include_exts);
-    my $excluded_exts  = _process_exts($exclude_exts);
+    my $calling_file        = _file_calling_ok_code_audit();
+    my $root                = _process_root( $given_root, $calling_file );
+    my @directories         = _process_directories( $directory, $root );
+    my %excluded_identities = _process_exclude_paths( $exclude_paths, $root, $calling_file );
+    my $included_exts       = _process_exts($include_exts);
+    my $excluded_exts       = _process_exts($exclude_exts);
 
     my @rules = _process_rules(
         pattern       => $pattern,
@@ -69,10 +69,10 @@ sub ok_code_audit {
     my $test_name = _process_name( $name, \@rules );
 
     my @files = _find_files(
-        directories    => \@directories,
-        excluded_paths => \%excluded_paths,
-        included_exts  => $included_exts,
-        excluded_exts  => $excluded_exts,
+        directories         => \@directories,
+        excluded_identities => \%excluded_identities,
+        included_exts       => $included_exts,
+        excluded_exts       => $excluded_exts,
     );
 
     # Files matching a rule, with the rules they match. Unreadable file dies.
@@ -242,8 +242,8 @@ sub _process_directories {
     return @directories;
 }
 
-# Paths to skip, as set of real paths, relative to root or absolute, plus
-# calling file: holds the patterns, so would match itself. Missing path
+# Paths to skip, as set of file identities, relative to root or absolute,
+# plus calling file: holds the patterns, so would match itself. Missing path
 # dies: stale exclusion would silently cover a new file added there later.
 sub _process_exclude_paths {
     my ( $exclude_paths, $root, $calling_file ) = @_;
@@ -258,9 +258,9 @@ sub _process_exclude_paths {
 
     push @paths, $calling_file // ();
 
-    my %excluded_paths = map { $_->realpath => 1 } @paths;
+    my %excluded_identities = map { _file_identity($_) => 1 } @paths;
 
-    return %excluded_paths;
+    return %excluded_identities;
 }
 
 # Extension list as set, leading dots stripped; undef if not given
@@ -371,25 +371,30 @@ sub _process_name {
 sub _find_files {
     my %args = @_;
 
-    my $directories    = delete $args{directories};
-    my $excluded_paths = delete $args{excluded_paths};
-    my $included_exts  = delete $args{included_exts};
-    my $excluded_exts  = delete $args{excluded_exts};
+    my $directories         = delete $args{directories};
+    my $excluded_identities = delete $args{excluded_identities};
+    my $included_exts       = delete $args{included_exts};
+    my $excluded_exts       = delete $args{excluded_exts};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my %found;
     my %is_vcs_dir   = map { $_ => 1 } VCS_ROOT_MARKERS(), VCS_DIRS_IN_EVERY_DIR();
-    my %is_given_dir = map { $_ => 1 } @$directories;
+    my %is_given_dir = map { _file_identity($_) => 1 } @$directories;
 
     my $wanted = sub {
         my $path = path($File::Find::name);
 
+        # Dangling link: nothing to read, and no exclusion can name it
+        return if !$path->exists;
+
+        my $identity = _file_identity($path);
+
         # Version control: not code, unless given as a dir to search.
         # A .git file, as in worktrees, too.
-        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given_dir{$path};
+        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given_dir{$identity};
 
-        if ( $excluded_paths->{$path} || $is_vcs ) {
+        if ( $excluded_identities->{$identity} || $is_vcs ) {
             if ( $path->is_dir ) {
                 $File::Find::prune = 1;
             }
@@ -415,6 +420,24 @@ sub _find_files {
     my @files = map { $found{$_} } sort keys %found;
 
     return @files;
+}
+
+# Device and inode, so any spelling of a path that reaches the file matches,
+# whatever its case or Unicode normalization. Links followed. Real path if no
+# inode, as on Windows Perls that report 0: else all files would be one.
+# Callers pass only paths that exist.
+sub _file_identity {
+    my ($path) = @_;
+
+    my ( $device, $inode ) = stat $path
+        or confess "cannot stat '$path': $!";
+
+    my $file_identity
+        = $inode
+        ? "$device:$inode"
+        : $path->realpath;
+
+    return $file_identity;
 }
 
 # File's text as characters: in encoding its BOM names; else UTF-8 if valid;
@@ -543,6 +566,13 @@ you asked for it.
 
 An array reference of files or directories to skip, relative to the root or
 absolute. An excluded directory is not searched.
+
+An entry excludes the file or directory it reaches, not a spelling of its
+path: files are compared by device and inode. So on a file system that ignores
+case or Unicode normalization, as on macOS, C<lib/legacy> excludes
+F<lib/Legacy>. A symbolic link reaches its target, so excluding a link
+excludes the target too, and excluding a file excludes every link to it and
+every hard link of it.
 
 Each path must exist. When an excluded file is removed, remove its exclusion
 too: otherwise a new file later added at the same path would be excluded
