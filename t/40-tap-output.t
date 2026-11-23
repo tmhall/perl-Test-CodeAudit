@@ -46,16 +46,15 @@ sub code_audit_ok_tap {
 subtest 'code_audit_ok(...) that passes prints only ok' => sub {
     my @cases = (
         {   test_name     => 'named by the name argument',
-            args          => [ @repo, name => 'clean', pattern => qr/never appears anywhere/, directory => 'lib' ],
+            args          => [ @repo, name => 'clean', pattern => qr/never appears anywhere/, paths => 'lib' ],
             expected_name => 'clean',
         },
         {   test_name     => 'without a name, named for the pattern',
-            args          => [ @repo, pattern => qr/never appears anywhere/, directory => 'lib' ],
+            args          => [ @repo, pattern => qr/never appears anywhere/, paths => 'lib' ],
             expected_name => "code_audit_ok: ${\ qr/never appears anywhere/ }",
         },
         {   test_name => 'without a name, a rules audit is named for how many rules it has',
-            args      =>
-                [ @repo, rules => [ { pattern => qr/never appears/ }, { pattern => qr/nor does this/ } ], directory => 'lib' ],
+            args => [ @repo, rules => [ { pattern => qr/never appears/ }, { pattern => qr/nor does this/ } ], paths => 'lib' ],
             expected_name => 'code_audit_ok: 2 rules',
         },
     );
@@ -68,23 +67,23 @@ subtest 'code_audit_ok(...) that passes prints only ok' => sub {
 subtest 'code_audit_ok(...) that fails prints not ok, where it was called, and what matched' => sub {
     my @cases = (
         {   test_name => 'a pattern lists the matching files',
-            args => [ @repo, name => 'no File::Temp', pattern => qr/File::Temp/, directory => 'lib', include_exts => ['pm'] ],
+            args      => [ @repo, name => 'no File::Temp', pattern => qr/File::Temp/, paths => 'lib', include_exts => ['pm'] ],
             expected_name => 'no File::Temp',
             expected_diag =>
-                [ '  2 of 3 files under lib match the pattern:', map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2), ],
+                [ '  2 of 3 files in lib match the pattern:', map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2), ],
         },
         {   test_name => 'rules name what each file broke',
             args      => [
                 @repo,
                 name         => 'temp dirs',
-                directory    => 'lib',
+                paths        => 'lib',
                 include_exts => ['pm'],
                 rules        =>
                     [ { name => 'File::Temp', pattern => qr/File::Temp/ }, { name => 'debugger', pattern => qr/\$DB::single/ } ],
             ],
             expected_name => 'temp dirs',
             expected_diag => [
-                '  2 of 3 files under lib match 1 or more of 2 rules:',
+                '  2 of 3 files in lib match 1 or more of 2 rules:',
                 '    lib/Dirty.pm:2: File::Temp',
                 '    lib/Dirty.pm:3: debugger',
                 '    lib/Legacy/Old.pm:2: File::Temp',
@@ -104,8 +103,8 @@ subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level' 
     # resolves from this file
     test_out('not ok 1 - through a helper');
     test_fail(+1);
-    code_audit_ok_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, directory => 'lib' );
-    test_diag( '  1 of 4 files under lib match the pattern:', '    lib/Dirty.pm:3' );
+    code_audit_ok_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, paths => 'lib' );
+    test_diag( '  1 of 4 files in lib match the pattern:', '    lib/Dirty.pm:3' );
     test_test('reports the line that called the helper');
 };
 

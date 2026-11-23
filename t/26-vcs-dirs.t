@@ -14,7 +14,7 @@ use lib "$FindBin::Bin/lib";
 use Local::Diag qw(files_listed_in_diag);
 
 # Version control is skipped wherever it turns up below a searched dir, but
-# searched when given as the dir itself. A git repo can't hold a .git, so
+# searched when named in paths itself. A git repo can't hold a .git, so
 # the tree is laid out in a temp dir, every file holding the banned word:
 #
 #   lib/Code.pm                code, always searched
@@ -54,14 +54,14 @@ sub code_audit_ok_vcs_dirs {
     return;
 }
 
-subtest 'code_audit_ok(directory => ?, ...) skips version control below it' => sub {
+subtest 'code_audit_ok(paths => ?, ...) skips version control below it' => sub {
     my @cases = (
         {   test_name      => 'every kind, at the top, nested, and a .git file',
-            args           => [ directory => '.' ],
+            args           => [ paths => '.' ],
             expected_files => ['lib/Code.pm'],
         },
         {   test_name      => 'nested under a given dir',
-            args           => [ directory => 'lib' ],
+            args           => [ paths => 'lib' ],
             expected_files => ['lib/Code.pm'],
         },
     );
@@ -71,21 +71,27 @@ subtest 'code_audit_ok(directory => ?, ...) skips version control below it' => s
     code_audit_ok_vcs_dirs(%$_) for @cases;
 };
 
-subtest 'code_audit_ok(directory => ?, ...) searches version control given as the directory' => sub {
+subtest 'code_audit_ok(paths => ?, ...) searches version control named in paths' => sub {
     my @cases;
 
     for my $vcs_dir (@vcs_dirs) {
         push @cases, {    #
             test_name      => $vcs_dir,
-            args           => [ directory => $vcs_dir ],
+            args           => [ paths => $vcs_dir ],
             expected_files => ["$vcs_dir/config"],
         };
     }
 
     push @cases, {    #
         test_name      => 'a nested .git',
-        args           => [ directory => 'lib/vendor/.git' ],
+        args           => [ paths => 'lib/vendor/.git' ],
         expected_files => ['lib/vendor/.git/HEAD'],
+    };
+
+    push @cases, {    #
+        test_name      => 'a .git file',
+        args           => [ paths => 'worktree/.git' ],
+        expected_files => ['worktree/.git'],
     };
 
     plan tests => 2 * @cases;

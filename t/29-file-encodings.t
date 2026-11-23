@@ -146,7 +146,7 @@ subtest 'code_audit_ok(pattern => ?, ...) matches decoded characters' => sub {
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 
         my ( undef, $result )
-            = run_tests( sub { code_audit_ok( root => $temp_dir, directory => 'files', pattern => $pattern ) } );
+            = run_tests( sub { code_audit_ok( root => $temp_dir, paths => 'files', pattern => $pattern ) } );
 
         is( $result->{ok} ? 1 : 0, @$expected_files ? 0 : 1, "$test_name: fails only when files are listed" );
 
@@ -190,7 +190,7 @@ use strict;
 use warnings;
 use Test::More tests => 1;
 use Test::CodeAudit;
-code_audit_ok( root => '..', directory => 'whitespace', pattern => qr/\\s/ );
+code_audit_ok( root => '..', paths => 'whitespace', pattern => qr/\\s/ );
 END_SCRIPT
 
         # Test::Script wants path relative to cwd, forward slashes, as

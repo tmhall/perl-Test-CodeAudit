@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 2;
+use Test::More tests => 3;
 
 use Carp qw(confess);
 use Path::Tiny ();
@@ -18,8 +18,8 @@ use Test::Script;
 #   lib/AuditHelper.pm  a wrapper that raises $Test::Builder::Level
 #   t/audit.t           calls code_audit_ok, so holds the banned word
 #
-# Searching the whole repo for the banned word lists only lib/Bad.pm, and
-# counts 2 files: the script is skipped, the helper is not.
+# Searching for the banned word lists only lib/Bad.pm, and counts 2 files:
+# the script is skipped, the helper is not.
 
 # Temp dir removed when $temp goes out of scope
 my $temp     = Path::Tiny->tempdir;
@@ -41,14 +41,15 @@ sub audit {
 END_HELPER
 
 # Lay out repo in temp dir's repo_dir, write script calling code_audit_ok
-# through call to ban FORBIDDEN across the repo, run it. Fails, listing only
-# lib/Bad.pm, of 2 files.
+# through call to ban FORBIDDEN in paths (Perl source), run it. Fails,
+# listing only lib/Bad.pm, of 2 files.
 sub code_audit_ok_skips_calling_file {
     my %args = @_;
 
     my $test_name = delete $args{test_name} // confess 'test_name is required';
     my $repo_dir  = delete $args{repo_dir}  // confess 'repo_dir is required';
     my $call      = delete $args{call}      // confess 'call is required';
+    my $paths     = delete $args{paths}     // confess 'paths is required';
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
@@ -62,7 +63,7 @@ use lib '${\ $repo->child('lib') }';
 use Test::More tests => 1;
 use Test::CodeAudit;
 use AuditHelper;
-$call( root => '..', pattern => qr/FORBIDDEN/, directory => '.' );
+$call( root => '..', pattern => qr/FORBIDDEN/, paths => $paths );
 END_SCRIPT
 
     # Test::Script wants path relative to cwd, forward slashes, as Path::Tiny
@@ -71,7 +72,7 @@ END_SCRIPT
 
     script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
     script_stderr_like(
-        qr/^\#\s+1 of 2 files under \. match .*:\n\#\s+lib\/Bad\.pm:1\n(?!\#\s{4})/m,
+        qr/^\#\s+1 of 2 files in [^\n]* match .*:\n\#\s+lib\/Bad\.pm:1\n(?!\#\s{4})/m,
         "$test_name: lists only lib/Bad.pm, and does not count the calling file"
     );
 
@@ -85,6 +86,7 @@ subtest 'code_audit_ok(...) skips the file that called it' => sub {
         test_name => 'a direct call',
         repo_dir  => 'direct',
         call      => 'code_audit_ok',
+        paths     => q{'.'},
     );
 };
 
@@ -95,6 +97,18 @@ subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level s
         test_name => 'through a helper',
         repo_dir  => 'helper',
         call      => 'AuditHelper::audit',
+        paths     => q{'.'},
+    );
+};
+
+subtest 'code_audit_ok(paths => ?, ...) skips the file that called it, even when named' => sub {
+    plan tests => 2;
+
+    code_audit_ok_skips_calling_file(
+        test_name => 'named in paths',
+        repo_dir  => 'named',
+        call      => 'code_audit_ok',
+        paths     => q{[ 't/audit.t', 'lib' ]},
     );
 };
 

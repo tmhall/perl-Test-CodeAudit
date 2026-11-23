@@ -8,23 +8,23 @@ use Test::CodeAudit;
 # Dist audits own code
 
 code_audit_ok(
-    name      => 'no debugger breakpoints in lib/',
-    pattern   => qr/\$DB::single\b/,
-    directory => 'lib',
+    name    => 'no debugger breakpoints in lib/',
+    pattern => qr/\$DB::single\b/,
+    paths   => 'lib',
     )
     or diag 'Remove the breakpoint before committing.';
 
 code_audit_ok(
     name         => 'no Data::Dumper in lib/',
     pattern      => qr/\bData::Dumper\b/,
-    directory    => 'lib',
+    paths        => 'lib',
     include_exts => ['pm'],
     )
     or diag 'Data::Dumper is for debugging; it does not belong in shipped code.';
 
 code_audit_ok(
     name         => 'every test file uses strict and warnings',
-    directory    => [ 't', 'xt' ],
+    paths        => [ 't', 'xt' ],
     include_exts => ['t'],
     rules        => [
         { name => 'missing use strict',   pattern => qr/\A (?! .* ^use[ ]strict; )/xs },
@@ -35,7 +35,7 @@ code_audit_ok(
 
 code_audit_ok(
     name         => 'every test file declares its plan',
-    directory    => [ 't', 'xt' ],
+    paths        => [ 't', 'xt' ],
     include_exts => ['t'],
     rules        => [
         { name => 'no tests => N plan', pattern => qr/\A (?! .* \b tests \s* => \s* \d )/xs },
@@ -46,7 +46,7 @@ code_audit_ok(
 
 code_audit_ok(
     name         => 'tests use only the public interface',
-    directory    => [ 't', 'xt' ],
+    paths        => [ 't', 'xt' ],
     include_exts => ['t'],
     pattern      => qr/ \b Test::CodeAudit:: _ \w /x,
     )
@@ -54,7 +54,7 @@ code_audit_ok(
 
 code_audit_ok(
     name         => 'test helpers in t/lib are under Local::',
-    directory    => 't/lib',
+    paths        => 't/lib',
     include_exts => ['pm'],
     pattern      => qr/^ \s* package \s+ (?! Local:: ) \w/x,
     )

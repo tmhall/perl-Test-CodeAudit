@@ -16,7 +16,7 @@ use Test::CodeAudit;
 use lib "$FindBin::Bin/lib";
 use Local::Diag qw(files_listed_in_diag);
 
-# Which files audit searches: dirs, extensions, exclusions.
+# Which files audit searches: paths, extensions, exclusions.
 #
 # Fixture tree, t/fixtures/repo:
 #   bin/README  bin/tool.pl  docs/guide.md
@@ -57,38 +57,49 @@ sub code_audit_ok_file_filters {
     return;
 }
 
-subtest 'code_audit_ok(directory => ?, ...)' => sub {
+subtest 'code_audit_ok(paths => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'every file by default',
-            args           => [ directory => 'lib' ],
+            args           => [ paths => 'lib' ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
         {   test_name     => 'the count covers every file searched',
-            args          => [ directory => 'lib' ],
+            args          => [ paths => 'lib' ],
             expected_diag => join( "\n",
-                "  3 of 4 files under lib match ${\ qr/File::Temp/ }:",
-                ( map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2 lib/Notes.txt:1) ),
-                '' ),
+                "  3 of 4 files in lib match ${\ qr/File::Temp/ }:",
+                ( map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2 lib/Notes.txt:1) ), '' ),
         },
         {   test_name      => 'several directories, sorted together',
-            args           => [ directory => [ 'lib', 'bin' ], include_exts => [qw(pm pl)] ],
+            args           => [ paths => [ 'lib', 'bin' ], include_exts => [qw(pm pl)] ],
             expected_files => [ 'bin/tool.pl', 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
         },
         {   test_name      => 'overlapping directories list a file once',
-            args           => [ directory => [ 'lib', 'lib/Legacy' ] ],
+            args           => [ paths => [ 'lib', 'lib/Legacy' ] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'an absolute directory is listed relative to the root',
-            args           => [ directory => $fixture_repo->child('bin') ],
+            args           => [ paths => $fixture_repo->child('bin') ],
             expected_files => [ 'bin/README', 'bin/tool.pl' ],
         },
         {   test_name => 'path objects that stringify',
             args      => [
-                directory     => path('lib'),
+                paths         => path('lib'),
                 include_exts  => ['pm'],
                 exclude_paths => [ path('lib/Legacy') ],
             ],
             expected_files => ['lib/Dirty.pm'],
+        },
+        {   test_name      => 'a file',
+            args           => [ paths => 'lib/Dirty.pm' ],
+            expected_files => ['lib/Dirty.pm'],
+        },
+        {   test_name      => 'a file and a directory, sorted together',
+            args           => [ paths => [ 'lib', 'bin/tool.pl' ] ],
+            expected_files => [ 'bin/tool.pl', 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
+        },
+        {   test_name      => 'a file also under a given directory is listed once',
+            args           => [ paths => [ 'lib', 'lib/Dirty.pm' ] ],
+            expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
     );
 
@@ -100,28 +111,36 @@ subtest 'code_audit_ok(directory => ?, ...)' => sub {
 subtest 'code_audit_ok(include_exts => ?, exclude_exts => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'include_exts',
-            args           => [ directory => 'lib', include_exts => ['pm'] ],
+            args           => [ paths => 'lib', include_exts => ['pm'] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
         },
         {   test_name      => 'include_exts with a leading dot',
-            args           => [ directory => 'lib', include_exts => ['.pm'] ],
+            args           => [ paths => 'lib', include_exts => ['.pm'] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
         },
         {   test_name      => 'exclude_exts',
-            args           => [ directory => 'lib', exclude_exts => ['txt'] ],
+            args           => [ paths => 'lib', exclude_exts => ['txt'] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
         },
         {   test_name      => 'include_exts skips files without an extension',
-            args           => [ directory => 'bin', include_exts => ['pl'] ],
+            args           => [ paths => 'bin', include_exts => ['pl'] ],
             expected_files => ['bin/tool.pl'],
         },
         {   test_name      => 'exclude_exts keeps files without an extension',
-            args           => [ directory => 'bin', exclude_exts => ['pl'] ],
+            args           => [ paths => 'bin', exclude_exts => ['pl'] ],
             expected_files => ['bin/README'],
         },
         {   test_name      => 'no files left after filtering',
-            args           => [ directory => 'docs', include_exts => ['pm'] ],
+            args           => [ paths => 'docs', include_exts => ['pm'] ],
             expected_files => [],
+        },
+        {   test_name      => 'include_exts leaves in a file named in paths',
+            args           => [ paths => [ 'lib', 'bin/README' ], include_exts => ['pm'] ],
+            expected_files => [ 'bin/README', 'lib/Dirty.pm', 'lib/Legacy/Old.pm' ],
+        },
+        {   test_name      => 'exclude_exts leaves in a file named in paths',
+            args           => [ paths => [ 'lib', 'lib/Notes.txt' ], exclude_exts => ['txt'] ],
+            expected_files => [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
     );
 
@@ -133,20 +152,24 @@ subtest 'code_audit_ok(include_exts => ?, exclude_exts => ?, ...)' => sub {
 subtest 'code_audit_ok(exclude_paths => ?, ...)' => sub {
     my @cases = (
         {   test_name      => 'a directory',
-            args           => [ directory => 'lib', exclude_paths => ['lib/Legacy'] ],
+            args           => [ paths => 'lib', exclude_paths => ['lib/Legacy'] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'a file',
-            args           => [ directory => 'lib', exclude_paths => ['lib/Dirty.pm'] ],
+            args           => [ paths => 'lib', exclude_paths => ['lib/Dirty.pm'] ],
             expected_files => [ 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'an absolute directory',
-            args           => [ directory => 'lib', exclude_paths => [ $fixture_repo->child('lib/Legacy') ] ],
+            args           => [ paths => 'lib', exclude_paths => [ $fixture_repo->child('lib/Legacy') ] ],
             expected_files => [ 'lib/Dirty.pm', 'lib/Notes.txt' ],
         },
         {   test_name      => 'the whole directory',
-            args           => [ directory => 'lib', exclude_paths => ['lib'] ],
+            args           => [ paths => 'lib', exclude_paths => ['lib'] ],
             expected_files => [],
+        },
+        {   test_name      => 'a file named in paths',
+            args           => [ paths => [ 'lib/Dirty.pm', 'bin/tool.pl' ], exclude_paths => ['lib/Dirty.pm'] ],
+            expected_files => ['bin/tool.pl'],
         },
     );
 
@@ -206,7 +229,7 @@ subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the fil
                     code_audit_ok(
                         root          => $temp_dir,
                         pattern       => $file_temp,
-                        directory     => 'lib',
+                        paths         => 'lib',
                         exclude_paths => $exclude_paths,
                     );
                 }
@@ -227,7 +250,7 @@ subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the fil
 #   lib/Gone.pm   a link to a file that doesn't exist
 #
 # Skipped where symbolic links can't be made.
-subtest 'code_audit_ok(directory => ?, ...) skips a dangling link' => sub {
+subtest 'code_audit_ok(paths => ?, ...) skips a dangling link' => sub {
     plan tests => 2;
 
     my $temp     = Path::Tiny->tempdir;
@@ -245,9 +268,9 @@ SKIP: {
         my ( undef, $result ) = run_tests(
             sub {
                 code_audit_ok(
-                    root      => $temp_dir,
-                    pattern   => $file_temp,
-                    directory => 'lib',
+                    root    => $temp_dir,
+                    pattern => $file_temp,
+                    paths   => 'lib',
                 );
             }
         );
