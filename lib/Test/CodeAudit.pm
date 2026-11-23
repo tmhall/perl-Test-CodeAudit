@@ -641,10 +641,20 @@ back explicitly.
 An array reference of extensions, with or without the leading dot. Only files
 with these extensions are searched, apart from files named in C<paths>.
 
+The empty string stands for no extension, so scripts such as F<bin/deploy>
+can be searched along with modules:
+
+    paths        => [ 'lib', 'bin' ],
+    include_exts => [ qw(pm pl), '' ],
+
+A file's extension is what follows the last dot in its name, unless that dot
+is the first character: a dotfile such as F<.perltidyrc> has no extension.
+
 =item exclude_exts
 
-An array reference of extensions. Files with these extensions are skipped.
-With neither C<include_exts> nor C<exclude_exts>, every file is searched.
+An array reference of extensions, as for C<include_exts>, the empty string
+included. Files with these extensions are skipped. With neither
+C<include_exts> nor C<exclude_exts>, every file is searched.
 
 Binary files are searched too. Leave them out by extension, here or with
 C<include_exts>:
