@@ -70,7 +70,7 @@ subtest 'code_audit_ok(...) that fails prints not ok, where it was called, and w
             args      => [ @repo, name => 'no File::Temp', pattern => qr/File::Temp/, paths => 'lib', include_exts => ['pm'] ],
             expected_name => 'no File::Temp',
             expected_diag =>
-                [ '  2 of 3 files in lib match the pattern:', map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2), ],
+                [ "  2 of 3 files in lib match ${\ qr/File::Temp/ }:", map {"    $_"} qw(lib/Dirty.pm:2 lib/Legacy/Old.pm:2), ],
         },
         {   test_name => 'rules name what each file broke',
             args      => [
@@ -104,7 +104,7 @@ subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level' 
     test_out('not ok 1 - through a helper');
     test_fail(+1);
     code_audit_ok_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, paths => 'lib' );
-    test_diag( '  1 of 4 files in lib match the pattern:', '    lib/Dirty.pm:3' );
+    test_diag( "  1 of 4 files in lib match ${\ qr/\$DB::single/ }:", '    lib/Dirty.pm:3' );
     test_test('reports the line that called the helper');
 };
 
