@@ -583,15 +583,22 @@ matches a pattern against each file's whole text, and records one test result: a
 when no file matches, or a failure listing every file that does, with the
 line of its first match.
 
-It is a lightweight companion to L<Perl::Critic>, for checks of the form "this
-text must not appear here". It does not parse Perl, needs only core modules and
-L<Path::Tiny>, and runs on Perl 5.10 and later.
+Test::CodeAudit is for the rules that belong to one codebase, where a
+L<Perl::Critic> policy would take longer to write than the rule is worth. When
+a cleanup removes every use of a deprecated module, or moves every caller to a
+wrapper, an audit of a few lines keeps the old pattern from coming back. It
+needs only core modules and L<Path::Tiny>, and runs on Perl 5.10 and later.
 
 Because a pattern sees the whole file, one regex can express a ban. An
 L</unless_line_matches> pattern excuses a match on a line marked as allowed,
 such as one with an opt-out comment. An L</unless_file_matches> pattern adds
 the "has this but lacks that" checks, such as a script without C<use strict>,
 and opt-outs that cover the whole file.
+
+The cost is that it doesn't parse Perl: a pattern matches in comments, POD and
+strings as readily as in code. Write the pattern to allow for that, or excuse
+the line with L</unless_line_matches>. When a rule needs to understand the
+code, write a L<Perl::Critic> policy instead.
 
 =head1 FUNCTIONS
 
