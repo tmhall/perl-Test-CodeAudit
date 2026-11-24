@@ -66,7 +66,6 @@ sub code_audit_ok {
         unless_file_matches => $unless_file_matches,
         unless_line_matches => $unless_line_matches,
         rules               => $rules,
-        is_test_named       => defined $name,
     );
 
     my $test_name = _process_name( $name, \@rules );
@@ -286,9 +285,7 @@ sub _process_exts {
 }
 
 # Rules: pattern (with its unless_ options) first, as a rule, then rules
-# arg. At least one. Unnamed rule named for its pattern, unless test
-# named: pattern may hold a secret, so then "the pattern", or "rule N"
-# among several.
+# arg. At least one. Unnamed rule named for its pattern.
 sub _process_rules {
     my %args = @_;
 
@@ -296,7 +293,6 @@ sub _process_rules {
     my $given_unless_file_matches = delete $args{unless_file_matches};
     my $given_unless_line_matches = delete $args{unless_line_matches};
     my $given_rules               = delete $args{rules};
-    my $is_test_named             = delete $args{is_test_named};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
@@ -324,8 +320,8 @@ sub _process_rules {
 
     my @rules;
 
-    for my $i ( 0 .. $#given ) {
-        my %given_rule          = %{ $given[$i] };
+    for my $given_rule_ref (@given) {
+        my %given_rule          = %$given_rule_ref;
         my $name                = delete $given_rule{name};
         my $pattern             = delete $given_rule{pattern};
         my $unless_file_matches = delete $given_rule{unless_file_matches};
@@ -343,10 +339,7 @@ sub _process_rules {
             confess 'rule unless_line_matches must be a Regexp (qr//)';
         }
 
-        $name
-            //= !$is_test_named ? "$pattern"
-            : @given == 1       ? 'the pattern'
-            :                     'rule ' . ( $i + 1 );
+        $name //= "$pattern";
 
         my $pattern_with_m             = _with_m($pattern);
         my $unless_line_matches_with_m = defined $unless_line_matches ? _with_m($unless_line_matches) : undef;
@@ -744,8 +737,7 @@ L</unless_line_matches> would mark each line:
 An array reference of rules, each a hash reference with a C<pattern> (a
 C<qr//>, given C</m> as above), an optional C<unless_line_matches> and
 C<unless_file_matches> (as above) and an optional C<name>. An unnamed rule is
-shown as its pattern, or by number when the test has a C<name>; see
-L</OUTPUT>. A file fails if it breaks any rule,
+shown as its pattern; see L</OUTPUT>. A file fails if it breaks any rule,
 and the output names the rules each file broke, each with the line of its
 first match. Use it when one policy can be
 broken several ways. At least one rule, or a C<pattern>, is required.
@@ -913,7 +905,7 @@ C<file:line>, followed by your C<or diag>:
     not ok 2 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
     #   at t/code-audit.t line 17.
-    #   2 of 143 files in lib, bin match the pattern:
+    #   2 of 143 files in lib, bin match (?^:^[^#]*\bfork\(\)):
     #     bin/nightly.pl:12
     #     lib/Worker/Pool.pm:48
 
@@ -930,13 +922,17 @@ whole file, such as C<qr/\A(?!.*use strict)/s>, is reported on line 1. A
 match excused by C<unless_line_matches> is skipped, so the line given is the
 first one that isn't excused.
 
-A rule is shown by its C<name>. An unnamed rule is shown as its pattern only
-when the test has no C<name>. A pattern may hold something that should stay
-out of test logs, such as a password interpolated into a ban on hardcoding it,
-so when you give the test a C<name>, an unnamed rule is shown as C<the pattern>
-if it is the only rule, as in the first example, or as C<rule N> otherwise,
-numbered from 1 with C<pattern> first. Without a C<name>, the test name shows
-the pattern too, so name any audit whose pattern holds a secret.
+A rule is shown by its C<name>, or as its pattern when it has none, as in the
+first example. A pattern may hold something that should stay out of test
+logs, such as a password interpolated into a ban on hardcoding it. Give such
+a pattern a name by making it a rule:
+
+    code_audit_ok(
+        rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
+        paths => 'lib',
+    );
+
+With no test C<name>, the test is then named for the rule too.
 
 A file that cannot be read makes the call die, naming the file.
 
