@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 7;
+use Test::Tester tests => 8;
 
 use Carp qw(confess);
 use Errno qw(EACCES);
@@ -128,6 +128,32 @@ subtest 'code_audit_ok(exclude_paths => ?, ...)' => sub {
         {   test_name => 'a path that does not exist, even among others that do',
             args => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', 'fixtures/repo/lib/Gone.pm' ] ],
             expected_exception => qr/exclude path 'fixtures\/repo\/lib\/Gone\.pm' does not exist/,
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    code_audit_ok_args_validation(%$_) for @cases;
+};
+
+# Names, not paths: a path would be an exclusion that never dies when stale
+subtest 'code_audit_ok(skip_named => ?, ...)' => sub {
+    my @cases = (
+        {   test_name          => 'a path with a slash, even among names',
+            args               => [ @base, pattern => qr/x/, skip_named => [ 'blib', 'lib/Legacy' ] ],
+            expected_exception => qr/skip_named entry 'lib\/Legacy' is a path, not a name/,
+        },
+        {   test_name          => 'a path with a backslash',
+            args               => [ @base, pattern => qr/x/, skip_named => ['lib\\Legacy'] ],
+            expected_exception => qr/skip_named entry 'lib\\Legacy' is a path, not a name/,
+        },
+        {   test_name          => 'a pattern',
+            args               => [ @base, pattern => qr/x/, skip_named => [qr/MYMETA/] ],
+            expected_exception => qr/skip_named entry \S+ is not a name; skip_named takes names, not patterns/,
+        },
+        {   test_name              => 'a name nothing has',
+            args                   => [ @base, pattern => qr/x/, skip_named => ['no_such_name'] ],
+            expected_results_count => 1,
         },
     );
 
