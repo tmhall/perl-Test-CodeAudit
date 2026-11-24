@@ -44,6 +44,7 @@ sub code_audit_ok {
     my $given_root          = delete $args{root};
     my $paths               = delete $args{paths} // confess 'paths is required';
     my $exclude_paths       = delete $args{exclude_paths};
+    my $skip_named          = delete $args{skip_named};
     my $include_exts        = delete $args{include_exts};
     my $exclude_exts        = delete $args{exclude_exts};
     my $pattern             = delete $args{pattern};
@@ -58,6 +59,7 @@ sub code_audit_ok {
     my $root                = _process_root( $given_root, $calling_file );
     my @search_paths        = _process_paths( $paths, $root );
     my %excluded_identities = _process_exclude_paths( $exclude_paths, $root, $calling_file );
+    my @skipped_names       = _process_skip_named($skip_named);
     my $included_exts       = _process_exts($include_exts);
     my $excluded_exts       = _process_exts($exclude_exts);
 
@@ -73,6 +75,7 @@ sub code_audit_ok {
     my @files = _find_files(
         search_paths        => \@search_paths,
         excluded_identities => \%excluded_identities,
+        skipped_names       => \@skipped_names,
         included_exts       => $included_exts,
         excluded_exts       => $excluded_exts,
     );
@@ -274,6 +277,27 @@ sub _process_exclude_paths {
     return %excluded_identities;
 }
 
+# Names of files and dirs to skip. Names, not paths: need not exist, so a
+# path here would be an exclusion that never dies when stale.
+sub _process_skip_named {
+    my ($skip_named) = @_;
+
+    my @skipped_names = @{ $skip_named // [] };
+
+    for my $name (@skipped_names) {
+        # Pattern would stringify to a name no file has, so skip nothing
+        if ( ref $name ) {
+            confess "skip_named entry $name is not a name; skip_named takes names, not patterns";
+        }
+
+        if ( $name =~ m{[/\\]} ) {
+            confess "skip_named entry '$name' is a path, not a name; use exclude_paths for a path";
+        }
+    }
+
+    return @skipped_names;
+}
+
 # Extension list as set, leading dots stripped; undef if not given
 sub _process_exts {
     my ($exts) = @_;
@@ -402,21 +426,23 @@ sub _process_name {
 }
 
 # Files to audit, sorted, no dups: given files, and files under given dirs,
-# minus excluded paths and version control found below them. Files under
-# dirs filtered by extension; given ones not: named, so wanted.
+# minus excluded paths, and version control and skipped names found below
+# them. Files under dirs filtered by extension; given ones not: named, so
+# wanted.
 sub _find_files {
     my %args = @_;
 
     my $search_paths        = delete $args{search_paths};
     my $excluded_identities = delete $args{excluded_identities};
+    my $skipped_names       = delete $args{skipped_names};
     my $included_exts       = delete $args{included_exts};
     my $excluded_exts       = delete $args{excluded_exts};
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my %found;
-    my %is_vcs_dir = map { $_ => 1 } _VCS_ROOT_MARKERS(), _VCS_DIRS_IN_EVERY_DIR();
-    my %is_given   = map { _file_identity($_) => 1 } @$search_paths;
+    my %is_skipped_name = map { $_ => 1 } _VCS_ROOT_MARKERS(), _VCS_DIRS_IN_EVERY_DIR(), @$skipped_names;
+    my %is_given        = map { _file_identity($_) => 1 } @$search_paths;
 
     my $wanted = sub {
         my $path = path($File::Find::name);
@@ -426,11 +452,12 @@ sub _find_files {
 
         my $identity = _file_identity($path);
 
-        # Version control: not code, unless given as a path to search.
-        # A .git file, as in worktrees, too.
-        my $is_vcs = $is_vcs_dir{ $path->basename } && !$is_given{$identity};
+        # Version control and skipped names, as build output: not code,
+        # unless given as a path to search. Files too, as a .git file in
+        # worktrees.
+        my $is_skipped = $is_skipped_name{ $path->basename } && !$is_given{$identity};
 
-        if ( $excluded_identities->{$identity} || $is_vcs ) {
+        if ( $excluded_identities->{$identity} || $is_skipped ) {
             if ( $path->is_dir ) {
                 $File::Find::prune = 1;
             }
@@ -609,7 +636,8 @@ Version-control directories (F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS>)
 found below a directory in C<paths> are not searched, wherever they appear, so an audit of the whole repository doesn't
 read F<.git>. A F<.git> file, as in worktrees and submodules, is skipped too. A
 version-control directory or file named in C<paths> itself is searched, since
-you asked for it.
+you asked for it. To skip other files and directories the same way, such as
+build output, see L</skip_named>.
 
 =item exclude_paths
 
@@ -627,6 +655,30 @@ Each path must exist. When an excluded file is removed, remove its exclusion
 too: otherwise a new file later added at the same path would be excluded
 without anyone deciding it should be. If the exclusion is needed again, add it
 back explicitly.
+
+That makes C<exclude_paths> the wrong tool for build output, such as F<blib>
+or F<Makefile>, which exist only after a build. Use L</skip_named> for that.
+
+=item skip_named
+
+An array reference of file and directory names, such as build output, to skip
+wherever they appear below a directory in C<paths>, as version control is:
+
+    paths      => '.',
+    skip_named => [qw(blib _build .build local cover_db Makefile pm_to_blib MYMETA.json MYMETA.yml)],
+
+A file or directory with one of these names is not searched, at any depth, so
+in a repository holding several distributions each one's F<blib> is skipped.
+Choose names that no source file or directory uses: C<local> skips
+F<lib/My/local> and a script F<bin/local> too. A file or directory named in
+C<paths> itself is searched, since you asked for it.
+
+Each entry is a whole name, compared exactly as written: no wildcards, and a
+C<qr//> is an argument mistake. It is a name, not a path, so an entry
+containing C</> or C<\> is an argument mistake too.
+A name need not exist anywhere: build output comes and goes with each build,
+and a name can't silently cover a particular file the way a stale
+C<exclude_paths> entry can.
 
 =item include_exts
 
@@ -752,7 +804,8 @@ A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
 an unrecognized argument, a root that cannot be found or is not a directory, a
 C<paths> that is missing or an empty list, a path that does not exist, an
-C<exclude_paths> entry that does not exist, no
+C<exclude_paths> entry that does not exist, a C<skip_named> entry that is a
+path or a pattern, no
 C<pattern> or C<rules>, a pattern, C<unless_line_matches> or
 C<unless_file_matches> that is not a C<qr//>, C<unless_line_matches> or
 C<unless_file_matches> without C<pattern>, and a rule with an unrecognized
