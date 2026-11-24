@@ -768,7 +768,9 @@ wherever C<prove> runs. The root is the first of these that applies:
 
 =item 1.
 
-The C<root> argument.
+The C<root> argument. Since a relative C<root> resolves against the calling
+file's directory, C<root =E<gt> '.'> makes C<paths> relative to the test
+file's own directory instead of the repository.
 
 =item 2.
 
