@@ -45,12 +45,14 @@ code_audit_ok(
     or diag 'Declare the plan with tests => N, so a test file that stops early fails.';
 
 code_audit_ok(
-    name         => 'tests use only the public interface',
-    paths        => [ 't', 'xt' ],
-    include_exts => ['t'],
-    pattern      => qr/ \b Test::CodeAudit:: _ \w /x,
+    name                => 'tests use only the public interface',
+    paths               => [ 't', 'xt' ],
+    include_exts        => ['t'],
+    pattern             => qr/ \b Test::CodeAudit:: _ \w /x,
+    unless_line_matches => qr/ \#\# [ ] no [ ] critic [ ] \( Subroutines::ProtectPrivateSubs \) /x,
     )
-    or diag 'Test behavior through code_audit_ok and what it reports, not through private subs.';
+    or diag 'Test behavior through code_audit_ok and what it reports, not through private subs. '
+    . 'A shared list, such as _ROOT_MARKERS, is the exception: mark its line ## no critic (Subroutines::ProtectPrivateSubs).';
 
 code_audit_ok(
     name         => 'test helpers in t/lib are under Local::',

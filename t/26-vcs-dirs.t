@@ -27,7 +27,7 @@ use Local::Diag qw(files_listed_in_diag);
 my $temp     = Path::Tiny->tempdir;
 my $temp_dir = $temp->realpath;
 
-my @vcs_dirs = ( Test::CodeAudit::VCS_ROOT_MARKERS(), Test::CodeAudit::VCS_DIRS_IN_EVERY_DIR() );
+my @vcs_dirs = ( Test::CodeAudit::_VCS_ROOT_MARKERS(), Test::CodeAudit::_VCS_DIRS_IN_EVERY_DIR() );    ## no critic (Subroutines::ProtectPrivateSubs) shared list
 
 for my $file ( 'lib/Code.pm', ( map {"$_/config"} @vcs_dirs ), 'lib/vendor/.git/HEAD', 'worktree/.git' ) {
     write_file($file);

@@ -25,18 +25,18 @@ use Test::Builder;
 my $CWD_AT_START = Path::Tiny->cwd;
 
 # Root markers, in priority order, and test dirs whose parent is root when
-# no marker. Public for tests and tools; not exported.
-sub ROOT_MARKERS {
+# no marker. Private; shared with tests so they need not copy the lists.
+sub _ROOT_MARKERS {
     my @build_files = qw(Makefile.PL Build.PL dist.ini cpanfile MANIFEST);
-    return ( VCS_ROOT_MARKERS(), @build_files );
+    return ( _VCS_ROOT_MARKERS(), @build_files );
 }
-sub TEST_DIRS { return qw(t xt qa) }
+sub _TEST_DIRS { return qw(t xt qa) }
 
 # Version-control dirs, never searched below a given dir. Kept apart by
 # where they live: once at repo root, so they mark it; or in every dir (CVS,
 # .svn before Subversion 1.7), so the nearest is never the root.
-sub VCS_ROOT_MARKERS      { return qw(.git .hg .bzr) }
-sub VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
+sub _VCS_ROOT_MARKERS      { return qw(.git .hg .bzr) }
+sub _VCS_DIRS_IN_EVERY_DIR { return qw(.svn CVS) }
 
 sub code_audit_ok {
     my %args = @_;
@@ -215,11 +215,11 @@ sub _process_root {
             # nearest first; then parent of outermost test dir
             my @candidates;
 
-            for my $marker ( ROOT_MARKERS() ) {
+            for my $marker ( _ROOT_MARKERS() ) {
                 push @candidates, grep { $_->child($marker)->exists } @caller_dir_to_rootdir;
             }
 
-            my %test_dirs = map { $_ => 1 } TEST_DIRS();
+            my %test_dirs = map { $_ => 1 } _TEST_DIRS();
             push @candidates, map { $_->parent } grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
 
             $root = $candidates[0]
@@ -415,7 +415,7 @@ sub _find_files {
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my %found;
-    my %is_vcs_dir = map { $_ => 1 } VCS_ROOT_MARKERS(), VCS_DIRS_IN_EVERY_DIR();
+    my %is_vcs_dir = map { $_ => 1 } _VCS_ROOT_MARKERS(), _VCS_DIRS_IN_EVERY_DIR();
     my %is_given   = map { _file_identity($_) => 1 } @$search_paths;
 
     my $wanted = sub {
@@ -605,9 +605,8 @@ C<paths> or is under a directory there: it holds the audit's own patterns,
 names and explanations, so it would match itself. An C<exclude_paths> entry
 wins over C<paths> too.
 
-Version-control directories (L</VCS_ROOT_MARKERS> and
-L</VCS_DIRS_IN_EVERY_DIR>) found below a directory in C<paths> are not
-searched, wherever they appear, so an audit of the whole repository doesn't
+Version-control directories (F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS>)
+found below a directory in C<paths> are not searched, wherever they appear, so an audit of the whole repository doesn't
 read F<.git>. A F<.git> file, as in worktrees and submodules, is skipped too. A
 version-control directory or file named in C<paths> itself is searched, since
 you asked for it.
@@ -759,39 +758,6 @@ C<unless_file_matches> that is not a C<qr//>, C<unless_line_matches> or
 C<unless_file_matches> without C<pattern>, and a rule with an unrecognized
 key.
 
-=head2 ROOT_MARKERS
-
-  my @markers = Test::CodeAudit::ROOT_MARKERS();
-
-The files or directories that mark a repository root, in priority order:
-the version-control directories in L</VCS_ROOT_MARKERS> (F<.git>, F<.hg>,
-F<.bzr>), then F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and
-F<MANIFEST>. See L</ROOT>. Not exported.
-
-=head2 TEST_DIRS
-
-  my @dirs = Test::CodeAudit::TEST_DIRS();
-
-The test directories whose parent is the root when there is no root marker.
-See L</ROOT>. Not exported.
-
-=head2 VCS_ROOT_MARKERS
-
-  my @names = Test::CodeAudit::VCS_ROOT_MARKERS();
-
-Version-control directories kept once, at the top of a repository: F<.git>,
-F<.hg> and F<.bzr>. They come first in L</ROOT_MARKERS>, and are not searched
-below a directory in C<paths>. Not exported.
-
-=head2 VCS_DIRS_IN_EVERY_DIR
-
-  my @names = Test::CodeAudit::VCS_DIRS_IN_EVERY_DIR();
-
-Version-control directories that can appear in every directory of a checkout:
-F<CVS>, and F<.svn> before Subversion 1.7. They are not searched below a
-directory in C<paths>, but are not root markers, because the nearest one would
-be the calling file's own directory. Not exported.
-
 =head1 ROOT
 
 Relative paths in C<paths> and C<exclude_paths> resolve against the
@@ -811,15 +777,17 @@ an absolute path to fix the root for a whole test suite.
 
 =item 3.
 
-A root marker: for each marker in L</ROOT_MARKERS> order, the nearest
-directory at or above the calling file that has it. The first marker found
-wins, so the nearest F<.git> (a directory, or a file in worktrees and
-submodules) beats a nearer build file, and F<Makefile.PL> beats a nearer
-F<dist.ini>.
+A root marker. The markers, in priority order, are F<.git>, F<.hg>, F<.bzr>,
+F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and F<MANIFEST>. For
+each in turn, the nearest directory at or above the calling file that has it
+is the root. The first marker found wins, so the nearest F<.git> (a directory,
+or a file in worktrees and submodules) beats a nearer build file, and
+F<Makefile.PL> beats a nearer F<dist.ini>. F<.svn> and F<CVS> are not markers,
+because they can appear in every directory of a checkout.
 
 =item 4.
 
-The parent of the outermost test directory (L</TEST_DIRS>) on the calling
+The parent of the outermost F<t>, F<xt> or F<qa> directory on the calling
 file's path.
 
 =back
