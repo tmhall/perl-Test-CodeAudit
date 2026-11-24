@@ -135,7 +135,7 @@ subtest 'code_audit_ok(paths => ?, ...) finds the nearest root marker, in priori
                     args          => "paths => 'lib'",
                     expected_root => "marker-$_",
                  }
-            } Test::CodeAudit::ROOT_MARKERS()
+                } Test::CodeAudit::_ROOT_MARKERS()    ## no critic (Subroutines::ProtectPrivateSubs) shared list
         ),
         {   test_name     => 'Makefile.PL over a nearer dist.ini',
             tree          => [ 'ranked/Makefile.PL', 'ranked/sub/dist.ini' ],
@@ -253,12 +253,12 @@ sub skip_reason_for_temp_dir {
         push @dirs, $dirs[-1]->parent;
     }
 
-    my %test_dirs = map { $_ => 1 } Test::CodeAudit::TEST_DIRS();
+    my %test_dirs = map { $_ => 1 } Test::CodeAudit::_TEST_DIRS();    ## no critic (Subroutines::ProtectPrivateSubs) shared list
 
     my $skip_reason;
 
     for my $dir (@dirs) {
-        if ( my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::ROOT_MARKERS() ) {
+        if ( my ($marker) = grep { $dir->child($_)->exists } Test::CodeAudit::_ROOT_MARKERS() ) {    ## no critic (Subroutines::ProtectPrivateSubs) shared list
             $skip_reason = "$dir, at or above the temporary directory, has $marker, so it looks like a repository root";
             last;
         }
