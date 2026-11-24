@@ -539,7 +539,7 @@ __END__
 
 =head1 NAME
 
-Test::CodeAudit - Grep-style code audits as tests
+Test::CodeAudit - Test that a pattern appears nowhere in your code
 
 =head1 SYNOPSIS
 
