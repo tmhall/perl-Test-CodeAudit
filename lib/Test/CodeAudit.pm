@@ -417,14 +417,11 @@ sub _with_m {
     return $re_with_m;
 }
 
-# Test name: name arg, else rule's name if one rule, else rule count
+# Test name: name arg, else rule names, so a pass shows what was checked
 sub _process_name {
     my ( $name, $rules ) = @_;
 
-    $name
-        //= @$rules == 1
-        ? "code_audit_ok: $rules->[0]{name}"
-        : 'code_audit_ok: ' . @$rules . ' rules';
+    $name //= 'code_audit_ok: ' . join ', ', map { $_->{name} } @$rules;
 
     return $name;
 }
@@ -832,8 +829,14 @@ broken several ways. At least one rule, or a C<pattern>, is required.
 
 =item name
 
-The test name. Defaults to C<code_audit_ok: E<lt>rule nameE<gt>> for one
-rule, or C<code_audit_ok: E<lt>nE<gt> rules>.
+The test name. Defaults to C<code_audit_ok: > followed by the name of each
+rule, in rule order, separated by commas, so a passing run shows what was
+checked:
+
+    ok 3 - code_audit_ok: File::Temp, debugger
+
+An unnamed rule is shown as its pattern, which can make a long name; give
+C<name> to choose a shorter one.
 
 =back
 

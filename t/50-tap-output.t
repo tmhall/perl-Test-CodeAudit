@@ -53,9 +53,25 @@ subtest 'code_audit_ok(...) that passes prints only ok' => sub {
             args          => [ @repo, pattern => qr/never appears anywhere/, paths => 'lib' ],
             expected_name => "code_audit_ok: ${\ qr/never appears anywhere/ }",
         },
-        {   test_name => 'without a name, a rules audit is named for how many rules it has',
-            args => [ @repo, rules => [ { pattern => qr/never appears/ }, { pattern => qr/nor does this/ } ], paths => 'lib' ],
-            expected_name => 'code_audit_ok: 2 rules',
+        {   test_name => 'without a name, a rules audit is named for its rules, in order',
+            args      => [
+                @repo,
+                rules => [
+                    { name => 'never appears', pattern => qr/never appears/ },
+                    { name => 'nor does this', pattern => qr/nor does this/ }
+                ],
+                paths => 'lib',
+            ],
+            expected_name => 'code_audit_ok: never appears, nor does this',
+        },
+        {   test_name => 'without a name, an unnamed rule is named for its pattern, the pattern first',
+            args      => [
+                @repo,
+                pattern => qr/never appears anywhere/,
+                rules   => [ { name => 'nor does this', pattern => qr/nor does this/ } ],
+                paths   => 'lib',
+            ],
+            expected_name => "code_audit_ok: ${\ qr/never appears anywhere/ }, nor does this",
         },
     );
 
