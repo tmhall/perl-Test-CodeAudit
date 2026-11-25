@@ -980,7 +980,35 @@ later.
 
 =head1 SEE ALSO
 
-L<Perl::Critic>, L<Test::More>, L<Test::Builder>
+Modules that do part of the same job, and when to choose them instead:
+
+=over 4
+
+=item L<Perl::Critic::Policy::Modules::ProhibitEvilModules>
+
+Bans modules by name or pattern, and does it well: it parses the code, so it
+ignores comments, POD and strings. It bans only the loading of modules, though,
+so it covers one kind of audit. Choose it for that rule when you run
+L<Perl::Critic>, and write a L<Perl::Critic> policy for any other rule that
+needs to understand the code.
+
+=item L<Test::Fixme>
+
+The closest in what it does, though it is made for finding C<FIXME> and
+C<TODO> markers. It searches files line by line for a pattern and lists every
+matching line. It records one test per file and sets the plan itself, so a test
+file holds only one search. It has no way to excuse a match, and its paths
+resolve against the current directory.
+
+=item L<Test::File::Contents>
+
+C<file_contents_unlike> tests one named file against a pattern, with no
+search of a directory. Use it to check particular files, such as generated
+ones.
+
+=back
+
+L<Test::More>, L<Test::Builder>
 
 =head1 AUTHOR
 
