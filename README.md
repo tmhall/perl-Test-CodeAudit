@@ -16,7 +16,7 @@ code_audit_ok(
 ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 ```
 
-Relative paths resolve against the repository root (the nearest `.git` above the test file, with fallbacks), so results don't depend on where `prove` runs. The POD covers every argument, `rules` for several patterns under one test, and how the root is found.
+Put audits in `t/` for an application, so a broken rule fails the build, or in `xt/` for a CPAN distribution, so it can't stop anyone installing it. Relative paths resolve against the repository root (the nearest `.git` above the test file, with fallbacks), so results don't depend on where `prove` runs. The POD covers every argument, `rules` for several patterns under one test, and how the root is found.
 
 ## Development
 
