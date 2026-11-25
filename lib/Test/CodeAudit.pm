@@ -600,6 +600,14 @@ strings as readily as in code. Write the pattern to allow for that, or excuse
 the line with L</unless_line_matches>. When a rule needs to understand the
 code, write a L<Perl::Critic> policy instead.
 
+Where an audit belongs depends on who runs the tests. In an application or a
+company's codebase, put it in F<t/>, so a broken rule fails the build like any
+other test. In a distribution you ship to CPAN, put it with the author tests in
+F<xt/>, which C<make test> doesn't run, as you would L<Test::Perl::Critic> or
+L<Test::Pod> tests. There, an audit that fails in F<t/> would stop someone
+installing code that works, and under C<make test> the tree holds F<blib/>, so
+an audit of C<'.'> would search the built copies of your files too.
+
 =head1 FUNCTIONS
 
 =head2 code_audit_ok
