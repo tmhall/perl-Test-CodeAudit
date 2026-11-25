@@ -7,6 +7,8 @@ use Test::CodeAudit;
 
 # Dist audits own code
 
+my %test_files = ( paths => [ 't', 'xt' ], include_exts => ['t'] );
+
 code_audit_ok(
     name    => 'no debugger breakpoints in lib/',
     pattern => qr/\$DB::single\b/,
@@ -23,10 +25,9 @@ code_audit_ok(
     or diag 'Data::Dumper is for debugging; it does not belong in shipped code.';
 
 code_audit_ok(
-    name         => 'every test file uses strict and warnings',
-    paths        => [ 't', 'xt' ],
-    include_exts => ['t'],
-    rules        => [
+    %test_files,
+    name  => 'every test file uses strict and warnings',
+    rules => [
         { name => 'missing use strict',   pattern => qr/\A (?! .* ^use[ ]strict; )/xs },
         { name => 'missing use warnings', pattern => qr/\A (?! .* ^use[ ]warnings; )/xs },
     ],
@@ -34,10 +35,9 @@ code_audit_ok(
     or diag 'Start every test file with use strict; and use warnings;';
 
 code_audit_ok(
-    name         => 'every test file declares its plan',
-    paths        => [ 't', 'xt' ],
-    include_exts => ['t'],
-    rules        => [
+    %test_files,
+    name  => 'every test file declares its plan',
+    rules => [
         { name => 'no tests => N plan', pattern => qr/\A (?! .* \b tests \s* => \s* \d )/xs },
         { name => 'uses done_testing',  pattern => qr/^ \s* done_testing \b/x },
     ],
@@ -45,9 +45,8 @@ code_audit_ok(
     or diag 'Declare the plan with tests => N, so a test file that stops early fails.';
 
 code_audit_ok(
+    %test_files,
     name                => 'tests use only the public interface',
-    paths               => [ 't', 'xt' ],
-    include_exts        => ['t'],
     pattern             => qr/ \b Test::CodeAudit:: _ \w /x,
     unless_line_matches => qr/ \#\# [ ] no [ ] critic [ ] \( Subroutines::ProtectPrivateSubs \) /x,
     )
