@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 8;
+use Test::Tester tests => 9;
 
 use Carp qw(confess);
 use FindBin ();
@@ -101,6 +101,36 @@ subtest "code_audit_ok(pattern => ?, ...) keeps the pattern's own modifiers" => 
         {   test_name      => 'without /i, case matters',
             args           => [ pattern => qr/file::temp/, paths => 'bin' ],
             expected_files => [],
+        },
+    );
+
+    plan tests => 2 * @cases;
+
+    code_audit_ok_matching(%$_) for @cases;
+};
+
+subtest 'code_audit_ok(pattern => ?, ...) with code blocks, which need no use re "eval"' => sub {
+    my @cases = (
+        {   test_name      => 'a pattern with (?{ })',
+            args           => [ pattern => qr/\$DB::single(?{ 1 })/, paths => 'lib' ],
+            expected_files => ['lib/Dirty.pm'],
+        },
+        {   test_name      => 'a pattern with (??{ })',
+            args           => [ pattern => qr/\$DB::(??{ 'single' })/, paths => 'lib' ],
+            expected_files => ['lib/Dirty.pm'],
+        },
+        {   test_name      => 'unless_line_matches with (?{ })',
+            args           => [ pattern => qr/\$DB::single/, unless_line_matches => qr/# audit-ok(?{ 1 })/, paths => 'marked' ],
+            expected_files => [ 'marked/one_unmarked.pl', 'marked/spanning.pl' ],
+        },
+        {   test_name => 'unless_file_matches with (?{ })',
+            args      => [
+                pattern             => qr/File::Temp/,
+                unless_file_matches => qr/\$DB::single(?{ 1 })/,
+                paths               => 'lib',
+                include_exts        => ['pm']
+            ],
+            expected_files => ['lib/Legacy/Old.pm'],
         },
     );
 

@@ -402,6 +402,10 @@ sub _with_m {
         confess "unexpected modifiers '$modifiers' on $re";
     }
 
+    # Recompiled from its source, so a code block in it, which its qr//
+    # compiled, needs re 'eval' to compile again
+    use re qw(eval);
+
     ## no critic (BuiltinFunctions::ProhibitStringyEval)
     # $pattern interpolated as variable, not code; only checked modifier
     # letters enter source
