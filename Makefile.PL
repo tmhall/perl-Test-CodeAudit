@@ -46,3 +46,15 @@ if ( !eval { ExtUtils::MakeMaker->VERSION('6.64'); 1 } ) {
 }
 
 WriteMakefile(%args);
+
+package MY;
+
+# lib/.perlcrc configures perlc for this repository; installed, it would
+# mark site_perl as a lib directory for every perlc user
+sub libscan {
+    my ( $self, $path ) = @_;
+
+    return '' if $path =~ m{(?:\A|/)\.perlcrc\z};
+
+    return $self->SUPER::libscan($path);
+}
