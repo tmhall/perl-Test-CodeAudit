@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use re qw(is_regexp regexp_pattern);
 
-our $VERSION = '0.011';
+our $VERSION = '0.012';
 
 BEGIN {
     # Export assertion by default, like Test::More
@@ -597,9 +597,11 @@ the "has this but lacks that" checks, such as a script without C<use strict>,
 and opt-outs that cover the whole file.
 
 The cost is that it doesn't parse Perl: a pattern matches in comments, POD and
-strings as readily as in code. Write the pattern to allow for that, or excuse
-the line with L</unless_line_matches>. When a rule needs to understand the
-code, write a L<Perl::Critic> policy instead.
+strings as readily as in code. Nor does the search stop at an C<__END__> or
+C<__DATA__> line, so a pattern also matches in a data section, and in POD after
+the marker. Write the pattern to allow for that, or excuse the line with
+L</unless_line_matches>. When a rule needs to understand the code, write a
+L<Perl::Critic> policy instead.
 
 Where an audit belongs depends on who runs the tests. In an application or a
 company's codebase, put it in F<t/>, so a broken rule fails the build like any
