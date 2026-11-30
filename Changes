@@ -1,5 +1,8 @@
 Revision history for Test-CodeAudit
 
+0.012  2026-11-29
+    - Document that an audit searches past __END__ and __DATA__ lines (#103)
+
 0.011  2026-11-29
     - Bump the version with every change, so an installed copy can be told
       apart from the current code (#104)
