@@ -139,9 +139,9 @@ subtest 'code_audit_ok(pattern => ?, ...) matches decoded characters' => sub {
     plan tests => 2 * @cases;
 
     for my $case (@cases) {
-        my $test_name      = delete $case->{test_name}      // confess 'test_name is required';
-        my $pattern        = delete $case->{pattern}        // confess 'pattern is required';
-        my $expected_files = delete $case->{expected_files} // confess 'expected_files is required';
+        my $test_name      = delete $case->{test_name}      or confess 'test_name is required';
+        my $pattern        = delete $case->{pattern}        or confess 'pattern is required';
+        my $expected_files = delete $case->{expected_files} or confess 'expected_files is required';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 
@@ -177,8 +177,8 @@ subtest 'code_audit_ok(...) from a calling file with and without use v5.12' => s
     # Script in temp dir's scripts/ bans whitespace in whitespace/. Fails,
     # listing only the no-break space.
     for my $case (@cases) {
-        my $test_name = delete $case->{test_name} // confess 'test_name is required';
-        my $preamble  = delete $case->{preamble}  // confess 'preamble is required';
+        my $test_name = delete $case->{test_name} or confess 'test_name is required';
+        my $preamble  = delete $case->{preamble} || '';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 

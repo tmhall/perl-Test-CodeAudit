@@ -39,10 +39,10 @@ my $probe_count = 0;
 sub code_audit_ok_root_detection {
     my %args = @_;
 
-    my $test_name               = delete $args{test_name} // confess 'test_name is required';
-    my $tree                    = delete $args{tree}      // [];
-    my $script                  = delete $args{script}    // confess 'script is required';
-    my $args                    = delete $args{args}      // confess 'args is required';
+    my $test_name               = delete $args{test_name} or confess 'test_name is required';
+    my $tree                    = delete $args{tree} || [];
+    my $script                  = delete $args{script} or confess 'script is required';
+    my $args                    = delete $args{args}   or confess 'args is required';
     my $string_eval             = delete $args{string_eval};
     my $env_test_codeaudit_root = delete $args{ENV_TEST_CODEAUDIT_ROOT};
     my $expected_root           = delete $args{expected_root};
@@ -80,7 +80,7 @@ END_SCRIPT
     # writes it
     my $script_path = path_in_temp_dir($script)->relative->stringify;
 
-    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
+    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root || $ENV{TEST_CODEAUDIT_ROOT};
 
     if ( defined $expected_root ) {
         script_fails( $script_path, { exit => 1 }, "$test_name: finds the probe" );

@@ -18,10 +18,10 @@ my @repo = ( root => 'fixtures/repo' );
 sub code_audit_ok_tap {
     my %args = @_;
 
-    my $test_name     = delete $args{test_name}     // confess 'test_name is required';
-    my $args          = delete $args{args}          // confess 'args is required';
-    my $expected_name = delete $args{expected_name} // confess 'expected_name is required';
-    my $expected_diag = delete $args{expected_diag} // [];
+    my $test_name     = delete $args{test_name}     or confess 'test_name is required';
+    my $args          = delete $args{args}          or confess 'args is required';
+    my $expected_name = delete $args{expected_name} or confess 'expected_name is required';
+    my $expected_diag = delete $args{expected_diag} || [];
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 

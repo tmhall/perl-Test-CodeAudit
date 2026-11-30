@@ -34,8 +34,8 @@ my $file_temp    = qr/File::Temp/;
 sub code_audit_ok_file_filters {
     my %args = @_;
 
-    my $test_name      = delete $args{test_name} // confess 'test_name is required';
-    my $args           = delete $args{args}      // confess 'args is required';
+    my $test_name      = delete $args{test_name} or confess 'test_name is required';
+    my $args           = delete $args{args}      or confess 'args is required';
     my $expected_diag  = delete $args{expected_diag};
     my $expected_files = delete $args{expected_files};
 
@@ -189,9 +189,9 @@ subtest 'code_audit_ok(include_exts => ?, ...) with a dotfile' => sub {
     plan tests => 2 * @cases;
 
     for my $case (@cases) {
-        my $test_name      = delete $case->{test_name}      // confess 'test_name is required';
-        my $include_exts   = delete $case->{include_exts}   // confess 'include_exts is required';
-        my $expected_files = delete $case->{expected_files} // confess 'expected_files is required';
+        my $test_name      = delete $case->{test_name}      or confess 'test_name is required';
+        my $include_exts   = delete $case->{include_exts}   or confess 'include_exts is required';
+        my $expected_files = delete $case->{expected_files} or confess 'expected_files is required';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 
@@ -279,9 +279,9 @@ subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the fil
     plan tests => 2 * @cases;
 
     for my $case (@cases) {
-        my $test_name     = delete $case->{test_name}     // confess 'test_name is required';
-        my $spelling      = delete $case->{spelling}      // confess 'spelling is required';
-        my $exclude_paths = delete $case->{exclude_paths} // confess 'exclude_paths is required';
+        my $test_name     = delete $case->{test_name}     or confess 'test_name is required';
+        my $spelling      = delete $case->{spelling}      or confess 'spelling is required';
+        my $exclude_paths = delete $case->{exclude_paths} or confess 'exclude_paths is required';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 

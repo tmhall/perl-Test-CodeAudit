@@ -2,7 +2,7 @@
 
 `Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `code_audit_ok` call searches files and directories for a pattern and fails if any file matches, listing them all.
 
-It is for the rules that belong to one codebase, where a Perl::Critic policy would take longer to write than the rule is worth. When a cleanup removes every use of a deprecated module, or moves every caller to a wrapper, an audit of a few lines keeps the old pattern from coming back. It doesn't parse Perl, so a pattern matches in comments, POD and strings too. It needs only core modules and Path::Tiny, and runs on Perl 5.10 and later.
+It is for the rules that belong to one codebase, where a Perl::Critic policy would take longer to write than the rule is worth. When a cleanup removes every use of a deprecated module, or moves every caller to a wrapper, an audit of a few lines keeps the old pattern from coming back. It doesn't parse Perl, so a pattern matches in comments, POD and strings too. It needs only core modules and Path::Tiny, and runs on Perl 5.8.1 and later.
 
 ```perl
 use Test::More tests => 1;

@@ -52,10 +52,10 @@ subtest 'code_audit_ok([binary files], ...)' => sub {
     # Ban FORBIDDEN in temp dir. Fails, saying it searched expected_searched
     # files and listing expected_files.
     for my $case (@cases) {
-        my $test_name         = delete $case->{test_name}         // confess 'test_name is required';
-        my $args              = delete $case->{args}              // confess 'args is required';
-        my $expected_searched = delete $case->{expected_searched} // confess 'expected_searched is required';
-        my $expected_files    = delete $case->{expected_files}    // confess 'expected_files is required';
+        my $test_name         = delete $case->{test_name}         or confess 'test_name is required';
+        my $args              = delete $case->{args}              or confess 'args is required';
+        my $expected_searched = delete $case->{expected_searched} or confess 'expected_searched is required';
+        my $expected_files    = delete $case->{expected_files}    or confess 'expected_files is required';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
 

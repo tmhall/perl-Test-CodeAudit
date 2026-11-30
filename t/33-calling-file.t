@@ -46,10 +46,10 @@ END_HELPER
 sub code_audit_ok_skips_calling_file {
     my %args = @_;
 
-    my $test_name = delete $args{test_name} // confess 'test_name is required';
-    my $repo_dir  = delete $args{repo_dir}  // confess 'repo_dir is required';
-    my $call      = delete $args{call}      // confess 'call is required';
-    my $paths     = delete $args{paths}     // confess 'paths is required';
+    my $test_name = delete $args{test_name} or confess 'test_name is required';
+    my $repo_dir  = delete $args{repo_dir}  or confess 'repo_dir is required';
+    my $call      = delete $args{call}      or confess 'call is required';
+    my $paths     = delete $args{paths}     or confess 'paths is required';
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
