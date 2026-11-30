@@ -1,4 +1,4 @@
-use 5.010;
+use 5.008001;
 use strict;
 use warnings;
 
@@ -10,7 +10,7 @@ my %args = (
     VERSION_FROM     => 'lib/Test/CodeAudit.pm',
     ABSTRACT_FROM    => 'lib/Test/CodeAudit.pm',
     LICENSE          => 'perl_5',
-    MIN_PERL_VERSION => '5.010',
+    MIN_PERL_VERSION => '5.008001',
     PREREQ_PM        => {
         'Carp'          => 0,
         'Encode'        => '2.23',

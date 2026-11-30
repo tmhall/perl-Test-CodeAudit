@@ -24,15 +24,15 @@ my @base = ( paths => 'fixtures/repo/lib', root => '.' );
 sub code_audit_ok_args_validation {
     my %args = @_;
 
-    my $test_name               = delete $args{test_name} // confess 'test_name is required';
-    my $args                    = delete $args{args}      // confess 'args is required';
+    my $test_name               = delete $args{test_name} or confess 'test_name is required';
+    my $args                    = delete $args{args}      or confess 'args is required';
     my $env_test_codeaudit_root = delete $args{ENV_TEST_CODEAUDIT_ROOT};
     my $expected_exception      = delete $args{expected_exception};
     my $expected_results_count  = delete $args{expected_results_count};
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root // $ENV{TEST_CODEAUDIT_ROOT};
+    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root || $ENV{TEST_CODEAUDIT_ROOT};
 
     local $@ = '';
     my @results;

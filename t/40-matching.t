@@ -35,8 +35,8 @@ use Local::Diag qw(files_listed_in_diag);
 sub code_audit_ok_matching {
     my %args = @_;
 
-    my $test_name      = delete $args{test_name} // confess 'test_name is required';
-    my $args           = delete $args{args}      // confess 'args is required';
+    my $test_name      = delete $args{test_name} or confess 'test_name is required';
+    my $args           = delete $args{args}      or confess 'args is required';
     my $expected_diag  = delete $args{expected_diag};
     my $expected_files = delete $args{expected_files};
 
@@ -97,6 +97,10 @@ subtest "code_audit_ok(pattern => ?, ...) keeps the pattern's own modifiers" => 
         {   test_name      => '/i',
             args           => [ pattern => qr/file::temp/i, paths => 'bin' ],
             expected_files => [ 'bin/README', 'bin/tool.pl' ],
+        },
+        {   test_name      => '/i, /s and /x together',
+            args           => [ pattern => qr/ package \s dirty; .* \$db::single /isx, paths => 'lib' ],
+            expected_files => ['lib/Dirty.pm'],
         },
         {   test_name      => 'without /i, case matters',
             args           => [ pattern => qr/file::temp/, paths => 'bin' ],

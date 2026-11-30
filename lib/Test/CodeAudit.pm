@@ -1,11 +1,10 @@
 package Test::CodeAudit;
 
-use 5.010;
+use 5.008001;
 use strict;
 use warnings;
-use re qw(is_regexp regexp_pattern);
 
-our $VERSION = '0.012';
+our $VERSION = '0.013';
 
 BEGIN {
     # Export assertion by default, like Test::More
@@ -19,6 +18,18 @@ use English qw(-no_match_vars);
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
+
+# re's is_regexp and regexp_pattern, new in 5.10; on 5.8, stand-ins
+BEGIN {
+    if ( $] >= 5.010 ) {
+        require re;
+        re->import(qw(is_regexp regexp_pattern));
+        *_with_m = \&_with_m_from_regexp_pattern;
+    } else {
+        *is_regexp = sub { ref $_[0] eq 'Regexp' };
+        *_with_m   = \&_with_m_from_stringified;
+    }
+}
 
 # Start dir. Caller file names recorded relative to it at compile time,
 # so still resolve after test chdirs.
@@ -42,7 +53,7 @@ sub code_audit_ok {
     my %args = @_;
 
     my $given_root          = delete $args{root};
-    my $paths               = delete $args{paths} // confess 'paths is required';
+    my $paths               = delete $args{paths};
     my $exclude_paths       = delete $args{exclude_paths};
     my $skip_named          = delete $args{skip_named};
     my $include_exts        = delete $args{include_exts};
@@ -53,6 +64,7 @@ sub code_audit_ok {
     my $rules               = delete $args{rules};
     my $name                = delete $args{name};
 
+    confess 'paths is required'                               if !defined $paths;
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my $calling_file        = _file_calling_code_audit_ok();
@@ -190,8 +202,11 @@ sub _process_root {
     my ( $given_root, $calling_file ) = @_;
 
     # Empty root = none, so TEST_CODEAUDIT_ROOT= unsets it
-    my $given = $given_root // $ENV{TEST_CODEAUDIT_ROOT} // '';
-    my $root  = length $given ? path($given) : undef;
+    my $given
+        = defined $given_root               ? $given_root
+        : defined $ENV{TEST_CODEAUDIT_ROOT} ? $ENV{TEST_CODEAUDIT_ROOT}
+        :                                     '';
+    my $root = length $given ? path($given) : undef;
 
     if ( !$root || !$root->is_absolute ) {
         if ( !$calling_file ) {
@@ -226,7 +241,7 @@ sub _process_root {
             push @candidates, map { $_->parent } grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
 
             $root = $candidates[0]
-                // confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
+                or confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
         }
     }
 
@@ -264,13 +279,13 @@ sub _process_exclude_paths {
 
     my @paths;
 
-    for my $given ( @{ $exclude_paths // [] } ) {
+    for my $given ( @{ $exclude_paths || [] } ) {
         my $path = path($given)->absolute($root);
         confess "exclude path '$given' does not exist ($path)" if !$path->exists;
         push @paths, $path;
     }
 
-    push @paths, $calling_file // ();
+    push @paths, $calling_file || ();
 
     my %excluded_identities = map { _file_identity($_) => 1 } @paths;
 
@@ -282,7 +297,7 @@ sub _process_exclude_paths {
 sub _process_skip_named {
     my ($skip_named) = @_;
 
-    my @skipped_names = @{ $skip_named // [] };
+    my @skipped_names = @{ $skip_named || [] };
 
     for my $name (@skipped_names) {
         # Pattern would stringify to a name no file has, so skip nothing
@@ -339,7 +354,7 @@ sub _process_rules {
         defined $given_pattern ? \%pattern_rule : ();
     };
 
-    my @given = ( @pattern_as_rule, @{ $given_rules // [] } )
+    my @given = ( @pattern_as_rule, @{ $given_rules || [] } )
         or confess 'pattern or rules is required';
 
     my @rules;
@@ -363,7 +378,9 @@ sub _process_rules {
             confess 'rule unless_line_matches must be a Regexp (qr//)';
         }
 
-        $name //= "$pattern";
+        if ( !defined $name ) {
+            $name = "$pattern";
+        }
 
         my $pattern_with_m             = _with_m($pattern);
         my $unless_line_matches_with_m = defined $unless_line_matches ? _with_m($unless_line_matches) : undef;
@@ -389,7 +406,7 @@ sub _process_rules {
 }
 
 # Add /m unless present; keep other modifiers
-sub _with_m {
+sub _with_m_from_regexp_pattern {
     my ($re) = @_;
 
     my ( $pattern, $modifiers ) = regexp_pattern($re);
@@ -417,11 +434,35 @@ sub _with_m {
     return $re_with_m;
 }
 
+# _with_m on 5.8, which has no regexp_pattern: move m from the off
+# modifiers to the on ones in the stringified form, (?on-off:source)
+sub _with_m_from_stringified {
+    my ($re) = @_;
+
+    my ( $on, $off, $source ) = "$re" =~ /\A \(\? ([a-z]*) - ([a-z]*) : (.*) \) \z/xs
+        or confess "unexpected form of $re";
+
+    if ( $on =~ /m/ ) {
+        return $re;    # Nothing to do
+    }
+
+    $off =~ tr/m//d;
+
+    # Compiled again from its source, as above
+    use re qw(eval);
+
+    my $re_with_m = qr/ (?${on}m-$off:$source) /x;    # x for the group only, which sets its own
+
+    return $re_with_m;
+}
+
 # Test name: name arg, else rule names, so a pass shows what was checked
 sub _process_name {
     my ( $name, $rules ) = @_;
 
-    $name //= 'code_audit_ok: ' . join ', ', map { $_->{name} } @$rules;
+    if ( !defined $name ) {
+        $name = 'code_audit_ok: ' . join ', ', map { $_->{name} } @$rules;
+    }
 
     return $name;
 }
@@ -469,8 +510,7 @@ sub _find_files {
 
         if ( !$is_given{$identity} ) {
             # No extension: matches no listed one
-            my ($ext) = $path->basename =~ /.\.([^.]+)\z/s;
-            $ext //= '';
+            my $ext = $path->basename =~ /.\.([^.]+)\z/s ? $1 : '';
 
             return if $included_exts && !$included_exts->{$ext};
             return if $excluded_exts && $excluded_exts->{$ext};
@@ -526,10 +566,11 @@ sub _decoded_text {
 
     my ($bom_encoding) = map { $_->{encoding} } grep { index( $bytes, $_->{bom} ) == 0 } @bom_encodings;
 
+    # A false UTF-8 decoding, '' or '0', decodes the same as Latin-1
     my $decoded_text
         = $bom_encoding
         ? decode( $bom_encoding, $bytes )
-        : eval { decode( 'UTF-8', $bytes, FB_CROAK | LEAVE_SRC ) } // decode( 'ISO-8859-1', $bytes );
+        : eval { decode( 'UTF-8', $bytes, FB_CROAK | LEAVE_SRC ) } || decode( 'ISO-8859-1', $bytes );
 
     return $decoded_text;
 }
@@ -588,7 +629,7 @@ Test::CodeAudit is for the rules that belong to one codebase, where a
 L<Perl::Critic> policy would take longer to write than the rule is worth. When
 a cleanup removes every use of a deprecated module, or moves every caller to a
 wrapper, an audit of a few lines keeps the old pattern from coming back. It
-needs only core modules and L<Path::Tiny>, and runs on Perl 5.10 and later.
+needs only core modules and L<Path::Tiny>, and runs on Perl 5.8.1 and later.
 
 Because a pattern sees the whole file, one regex can express a ban. An
 L</unless_line_matches> pattern excuses a match on a line marked as allowed,

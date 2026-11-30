@@ -38,9 +38,9 @@ for my $file ( 'lib/Code.pm', ( map {"$_/config"} @vcs_dirs ), 'lib/vendor/.git/
 sub code_audit_ok_vcs_dirs {
     my %args = @_;
 
-    my $test_name      = delete $args{test_name}      // confess 'test_name is required';
-    my $args           = delete $args{args}           // confess 'args is required';
-    my $expected_files = delete $args{expected_files} // confess 'expected_files is required';
+    my $test_name      = delete $args{test_name}      or confess 'test_name is required';
+    my $args           = delete $args{args}           or confess 'args is required';
+    my $expected_files = delete $args{expected_files} or confess 'expected_files is required';
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
