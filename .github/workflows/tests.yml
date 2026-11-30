@@ -1,8 +1,9 @@
 name: tests
 
 # Each push to a pull request tests the oldest and latest Perls, and the latest
-# also builds the distribution.  The merge-when-green label adds the Perls in
-# between, on the same commit, and merge-when-green waits for them.
+# also runs the author tests and builds the distribution.  The merge-when-green
+# label adds the Perls in between, on the same commit, and merge-when-green
+# waits for them.
 
 on:
   pull_request:
@@ -52,11 +53,12 @@ jobs:
 
       # Failures show their diagnostics; a passing run writes nothing to
       # stderr.  stderr is kept outside the checkout, where distcheck would
-      # list it as not in the MANIFEST.
+      # list it as not in the MANIFEST.  The author tests in xt/ audit the
+      # source, the same on every Perl, so only the latest runs them.
       - name: Run the tests
         run: |
           status=0
-          prove -lr t xt 2> "$RUNNER_TEMP/stderr.txt" || status=$?
+          prove -lr ${{ matrix.perl == 'latest' && 't xt' || 't' }} 2> "$RUNNER_TEMP/stderr.txt" || status=$?
           cat "$RUNNER_TEMP/stderr.txt" >&2
           if [ "$status" -ne 0 ]; then
               exit "$status"
