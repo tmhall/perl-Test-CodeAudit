@@ -1,0 +1,9 @@
+Revision history for Test-CodeAudit
+
+0.011  2026-11-29
+    - Bump the version with every change, so an installed copy can be told
+      apart from the current code (#104)
+
+0.01
+    - Development up to 0.011, all at version 0.01. See the git history and
+      the closed issues at https://github.com/tmhall/perl-Test-CodeAudit/issues
