@@ -26,6 +26,17 @@ Issue #2 Add the issue-reference check
 
 Start the description with `Closes #<number>` so the issue closes on merge; the pull request template does this for you. The `issue-reference` check fails a pull request whose branch or commits break the rules above, and warns when `Closes #<number>` is missing.
 
+## Versions and Changes
+
+Every pull request bumps `$VERSION` in `lib/Test/CodeAudit.pm` by 0.001 (0.011, 0.012 and so on) and adds an entry to the top of `Changes` naming the new version, the date and the issue:
+
+```
+0.012  <date of the merge>
+    - What changed, for someone upgrading (#<issue>)
+```
+
+Versions are plain decimals, with no underscore development versions. 1.0 waits until the interface is stable.
+
 ## Tests
 
 Tests show how the module behaves, so they use only its public interface: they call `code_audit_ok` and check what it reports, never private subs or internal data. `xt/self-audit.t` fails a test file that calls a `Test::CodeAudit::_` sub.

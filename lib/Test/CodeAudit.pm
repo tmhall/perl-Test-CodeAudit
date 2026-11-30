@@ -5,7 +5,7 @@ use strict;
 use warnings;
 use re qw(is_regexp regexp_pattern);
 
-our $VERSION = '0.01';
+our $VERSION = '0.011';
 
 BEGIN {
     # Export assertion by default, like Test::More
