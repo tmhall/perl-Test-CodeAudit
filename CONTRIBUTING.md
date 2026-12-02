@@ -44,7 +44,7 @@ Each entry goes under one or more category headings, most important to users fir
 - `[Fixed]`: a bug fix.
 - `[Internal]`: refactors, tests, tooling and CI, with no effect a user can see.
 
-`xt/changes.t` fails when the current version has no entry, the entry has no heading, or a heading isn't one of these.
+`xt/changes.t` fails when the current version has no entry, or any entry, in any version, isn't under one of these headings.
 
 Versions are plain decimals, with no underscore development versions. 1.0 waits until the interface is stable.
 
