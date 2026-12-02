@@ -32,8 +32,19 @@ Every pull request bumps `$VERSION` in `lib/Test/CodeAudit.pm` by 0.001 (0.011, 
 
 ```
 0.012  <date of the merge>
-    - What changed, for someone upgrading (#<issue>)
+    [Added]
+      - What changed, for someone upgrading (#<issue>)
 ```
+
+Each entry goes under one or more category headings, most important to users first. Pick the category when filing the issue:
+
+- `[Incompatible]`: something that worked before no longer does, such as a renamed argument.
+- `[Added]`: a new argument, function or supported platform.
+- `[Changed]`: different behavior, output or documentation that breaks nothing.
+- `[Fixed]`: a bug fix.
+- `[Internal]`: refactors, tests, tooling and CI, with no effect a user can see.
+
+`xt/changes.t` fails when the current version has no entry, or any entry, in any version, isn't under one of these headings.
 
 Versions are plain decimals, with no underscore development versions. 1.0 waits until the interface is stable.
 

@@ -51,6 +51,11 @@ jobs:
           cpanm --notest ExtUtils::MakeMaker
           cpanm --notest --installdeps .
 
+      # xt/changes.t reads Changes with it
+      - name: Install CPAN::Changes
+        if: matrix.perl == 'latest'
+        run: cpanm --notest CPAN::Changes
+
       # Failures show their diagnostics; a passing run writes nothing to
       # stderr.  stderr is kept outside the checkout, where distcheck would
       # list it as not in the MANIFEST.  The author tests in xt/ audit the

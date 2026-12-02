@@ -25,5 +25,6 @@ t/fixtures/repo/lib/Notes.txt
 t/fixtures/repo/marked/all_marked.pl
 t/fixtures/repo/marked/one_unmarked.pl
 t/fixtures/repo/marked/spanning.pl
+xt/changes.t
 xt/self-audit.t
 t/lib/Local/Diag.pm

@@ -1,15 +1,24 @@
 Revision history for Test-CodeAudit
 
+0.014  2026-12-01
+    [Internal]
+      - Group each entry under a category heading, and check that the current
+        version's entry has one (#111)
+
 0.013  2026-11-29
-    - Run on Perl 5.8.1 and later, not only 5.10 and later (#105)
+    [Added]
+      - Run on Perl 5.8.1 and later, not only 5.10 and later (#105)
 
 0.012  2026-11-29
-    - Document that an audit searches past __END__ and __DATA__ lines (#103)
+    [Changed]
+      - Document that an audit searches past __END__ and __DATA__ lines (#103)
 
 0.011  2026-11-29
-    - Bump the version with every change, so an installed copy can be told
-      apart from the current code (#104)
+    [Internal]
+      - Bump the version with every change, so an installed copy can be told
+        apart from the current code (#104)
 
 0.01
-    - Development up to 0.011, all at version 0.01. See the git history and
-      the closed issues at https://github.com/tmhall/perl-Test-CodeAudit/issues
+    [Internal]
+      - Development up to 0.011, all at version 0.01. See the git history and
+        the closed issues at https://github.com/tmhall/perl-Test-CodeAudit/issues
