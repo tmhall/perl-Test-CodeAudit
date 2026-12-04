@@ -19,7 +19,7 @@ jobs:
       cancel-in-progress: true
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The versions are pinned in tools/tidy-check and tools/critic-check,
       # since perltidy's output changes between releases, and new Perl::Critic
