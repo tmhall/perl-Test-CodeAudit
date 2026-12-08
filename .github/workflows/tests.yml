@@ -17,6 +17,11 @@ jobs:
     if: github.event.action != 'labeled' || github.event.label.name == 'merge-when-green'
     runs-on: ubuntu-latest
 
+    # Billed by wall clock.  Tests mostly wait, so 4 beats 2 vCPUs.  Covers
+    # prove and make disttest.
+    env:
+      HARNESS_OPTIONS: j4
+
     # A push cancels the tests of the commit before it.  Each leg of a labeled
     # run is in a group of its own, so nothing cancels it: merge-when-green
     # would take a cancelled run on its commit for a failure.  Every group
