@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.018  2026-12-08
+    [Internal]
+      - Scope the directory caller file names resolve against to the sub
+        that uses it, and name it for its job (#122)
+
 0.017  2026-12-08
     [Internal]
       - List exported names one per line (#120)
