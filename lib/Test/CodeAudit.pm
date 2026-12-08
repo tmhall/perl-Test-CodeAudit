@@ -34,8 +34,8 @@ BEGIN {
     }
 }
 
-my $FIND_ROOT_FROM_USE;    # -find_root from the first use line giving it, for the whole process
-my $FIND_ROOT_USE_LINE;    # Where that use line is
+my $FIND_ROOT;           # use Test::CodeAudit -find_root => [1/0]; for the whole process
+my $FIND_ROOT_SET_AT;    # Where: later use lines must agree
 
 # Exporter's import, after taking out the options
 sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
@@ -53,17 +53,17 @@ sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt fo
         }
     }
 
-    my $find_root = delete $options{-find_root};
+    my $given_find_root = delete $options{-find_root};
     confess 'Unrecognized import option: ' . join ', ', sort keys %options if %options;
 
-    if ( defined $find_root ) {
+    if ( defined $given_find_root ) {
         my ( undef, $file, $line ) = caller;
 
-        if ( !defined $FIND_ROOT_FROM_USE ) {
-            $FIND_ROOT_FROM_USE = $find_root;
-            $FIND_ROOT_USE_LINE = "$file line $line";
-        } elsif ( !!$find_root != !!$FIND_ROOT_FROM_USE ) {
-            confess "-find_root => $find_root conflicts with -find_root => $FIND_ROOT_FROM_USE at $FIND_ROOT_USE_LINE";
+        if ( !defined $FIND_ROOT ) {
+            $FIND_ROOT        = $given_find_root;
+            $FIND_ROOT_SET_AT = "$file line $line";
+        } elsif ( !!$given_find_root != !!$FIND_ROOT ) {
+            confess "-find_root => $given_find_root conflicts with -find_root => $FIND_ROOT at $FIND_ROOT_SET_AT";
         }
     }
 
@@ -268,9 +268,9 @@ sub _process_find_root {
     my ($given_find_root) = @_;
 
     my $find_root
-        = defined $given_find_root    ? $given_find_root
-        : defined $FIND_ROOT_FROM_USE ? $FIND_ROOT_FROM_USE
-        :                               $ENV{TEST_CODEAUDIT_FIND_ROOT};
+        = defined $given_find_root ? $given_find_root
+        : defined $FIND_ROOT       ? $FIND_ROOT
+        :                            $ENV{TEST_CODEAUDIT_FIND_ROOT};
 
     return $find_root ? 1 : 0;
 }
