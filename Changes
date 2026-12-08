@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.017  2026-12-08
+    [Internal]
+      - List exported names one per line (#120)
+
 0.016  2026-12-07
     [Internal]
       - CI runs the tests four at a time (#115)
