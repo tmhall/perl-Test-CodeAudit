@@ -3,7 +3,7 @@ name: tests
 # Each push to a pull request tests the oldest and latest Perls on Linux, and
 # the latest also runs the author tests and builds the distribution.  The
 # merge-when-green label adds the Perls in between, and the latest Perl on
-# Windows and macOS, on the same commit, and merge-when-green waits for them.
+# Windows, on the same commit, and merge-when-green waits for them.
 
 on:
   pull_request:
@@ -44,10 +44,11 @@ jobs:
         os: [ubuntu-latest]
         perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40", "5.42"]' || '["5.8", "latest"]') }}
 
-        # On the label, the latest on Windows, where files have no inodes,
-        # and macOS, where file names ignore case.  Each runs only t: the
-        # author tests and the distribution are the same everywhere.
-        include: ${{ fromJSON(github.event.action == 'labeled' && '[{"os":"windows-latest","perl":"latest"}, {"os":"macos-latest","perl":"latest"}]' || '[]') }}
+        # On the label, the latest on Windows, where files have no inodes.
+        # It runs only t: the author tests and the distribution are the same
+        # everywhere.  No macOS, billed at 10 times Linux: development
+        # happens on a Mac, so the tests run there anyway.
+        include: ${{ fromJSON(github.event.action == 'labeled' && '[{"os":"windows-latest","perl":"latest"}]' || '[]') }}
     name: perl ${{ matrix.perl }} on ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
