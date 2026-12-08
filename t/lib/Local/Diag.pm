@@ -5,7 +5,9 @@ use strict;
 use warnings;
 
 BEGIN {
-    our @EXPORT_OK = qw(files_listed_in_diag);
+    our @EXPORT_OK = qw(
+        files_listed_in_diag
+    );
 }
 
 use Exporter 5.57 qw(import);
