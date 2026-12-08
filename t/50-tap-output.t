@@ -4,13 +4,14 @@ use warnings;
 use Test::More tests => 3;
 
 use Carp qw(confess);
+use FindBin ();
 use Test::Builder::Tester;
 
 use Test::CodeAudit;
 
 # Exact TAP code_audit_ok prints, and what it returns.
 
-my @repo = ( root => 'fixtures/repo' );
+my @repo = ( root => "$FindBin::Bin/fixtures/repo" );
 
 # Call code_audit_ok with args, check TAP: "ok - expected_name" if no
 # expected_diag, else "not ok", failure file and line, expected_diag lines.
@@ -115,8 +116,7 @@ subtest 'code_audit_ok(...) that fails prints not ok, where it was called, and w
 subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level' => sub {
     plan tests => 1;
 
-    # Failure reported at line calling helper, not inside it; relative root
-    # resolves from this file
+    # Failure reported at line calling helper, not inside it
     test_out('not ok 1 - through a helper');
     test_fail(+1);
     code_audit_ok_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, paths => 'lib' );

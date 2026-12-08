@@ -41,7 +41,7 @@ sub code_audit_ok_file_filters {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => 'fixtures/repo', pattern => $file_temp, @$args ) } );
+    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => $fixture_repo, pattern => $file_temp, @$args ) } );
 
     my $expected_outcome = ( defined $expected_diag || @$expected_files ) ? 'fails'  : 'passes';
     my $outcome          = $result->{ok}                                  ? 'passes' : 'fails';

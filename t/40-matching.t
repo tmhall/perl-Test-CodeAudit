@@ -12,6 +12,8 @@ use Test::CodeAudit;
 use lib "$FindBin::Bin/lib";
 use Local::Diag qw(files_listed_in_diag);
 
+my $fixture_repo = "$FindBin::Bin/fixtures/repo";
+
 # Patterns written as a test file would write them
 ## no critic (RegularExpressions::RequireExtendedFormatting RegularExpressions::ProhibitFixedStringMatches)
 
@@ -42,7 +44,7 @@ sub code_audit_ok_matching {
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
-    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => 'fixtures/repo', @$args ) } );
+    my ( undef, $result ) = run_tests( sub { code_audit_ok( root => $fixture_repo, @$args ) } );
 
     my $expects_matches  = defined $expected_diag ? $expected_diag ne '' : @$expected_files > 0;
     my $expected_outcome = $expects_matches       ? 'fails'              : 'passes';

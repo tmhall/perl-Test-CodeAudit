@@ -5,6 +5,7 @@ use Test::Tester tests => 8;
 
 use Carp qw(confess);
 use Errno qw(EACCES);
+use FindBin    ();
 use Path::Tiny ();
 use Test::More;
 
@@ -17,22 +18,22 @@ use Test::CodeAudit;
 # Valid args record one result. Two tests per case: dies or not, then
 # message or result count.
 
-my @base = ( paths => 'fixtures/repo/lib', root => '.' );
+# Real path, as the root is shown in messages
+my $t_dir = Path::Tiny::path($FindBin::Bin)->realpath;
+
+my @base = ( paths => 'fixtures/repo/lib', root => $t_dir );
 
 # Call code_audit_ok with args. expected_exception: dies, message matches.
 # expected_results_count: lives, records that many results.
 sub code_audit_ok_args_validation {
     my %args = @_;
 
-    my $test_name               = delete $args{test_name} or confess 'test_name is required';
-    my $args                    = delete $args{args}      or confess 'args is required';
-    my $env_test_codeaudit_root = delete $args{ENV_TEST_CODEAUDIT_ROOT};
-    my $expected_exception      = delete $args{expected_exception};
-    my $expected_results_count  = delete $args{expected_results_count};
+    my $test_name              = delete $args{test_name} or confess 'test_name is required';
+    my $args                   = delete $args{args}      or confess 'args is required';
+    my $expected_exception     = delete $args{expected_exception};
+    my $expected_results_count = delete $args{expected_results_count};
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
-
-    local $ENV{TEST_CODEAUDIT_ROOT} = $env_test_codeaudit_root || $ENV{TEST_CODEAUDIT_ROOT};
 
     local $@ = '';
     my @results;
@@ -84,15 +85,12 @@ subtest 'code_audit_ok([invalid args])' => sub {
 };
 
 subtest 'code_audit_ok(root => ?, ...)' => sub {
+    my $missing_root = $t_dir->child('fixtures/missing');
+
     my @cases = (
         {   test_name          => 'a root that does not exist',
-            args               => [ pattern => qr/x/, paths => 'lib', root => 'fixtures/missing' ],
-            expected_exception => qr/root '[^']*fixtures.missing' is not a directory/,
-        },
-        {   test_name               => 'a TEST_CODEAUDIT_ROOT that does not exist',
-            args                    => [ pattern => qr/x/, paths => 'lib' ],
-            ENV_TEST_CODEAUDIT_ROOT => Path::Tiny->rootdir->child('no/such/root')->stringify,
-            expected_exception      => qr/root '[^']*no.such.root' is not a directory/,
+            args               => [ pattern => qr/x/, paths => 'lib', root => $missing_root ],
+            expected_exception => qr/\Aroot '\Q$missing_root\E' is not a directory at /,
         },
     );
 
@@ -102,6 +100,8 @@ subtest 'code_audit_ok(root => ?, ...)' => sub {
 };
 
 subtest 'code_audit_ok(paths => ?, ...)' => sub {
+    my $missing_path = $t_dir->child('fixtures/repo/nope');
+
     my @cases = (
         {   test_name          => 'no paths argument',
             args               => [ pattern => qr/x/ ],
@@ -112,8 +112,12 @@ subtest 'code_audit_ok(paths => ?, ...)' => sub {
             expected_exception => qr/paths must not be an empty list/,
         },
         {   test_name          => 'a path that does not exist, even among others that do',
-            args               => [ pattern => qr/x/, root => '.', paths => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
-            expected_exception => qr/path 'fixtures\/repo\/nope' does not exist/,
+            args               => [ pattern => qr/x/, root => $t_dir, paths => [ 'fixtures/repo/lib', 'fixtures/repo/nope' ] ],
+            expected_exception => qr/\Apath 'fixtures\/repo\/nope' does not exist under \Q$t_dir\E, the root given at /,
+        },
+        {   test_name          => 'an absolute path that does not exist',
+            args               => [ pattern => qr/x/, root => $t_dir, paths => $missing_path ],
+            expected_exception => qr/\Apath '\Q$missing_path\E' does not exist at /,
         },
     );
 
@@ -124,10 +128,12 @@ subtest 'code_audit_ok(paths => ?, ...)' => sub {
 
 # A stale exclusion would silently cover a new file added at that path
 subtest 'code_audit_ok(exclude_paths => ?, ...)' => sub {
+    my $gone = 'fixtures/repo/lib/Gone.pm';
+
     my @cases = (
-        {   test_name => 'a path that does not exist, even among others that do',
-            args => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', 'fixtures/repo/lib/Gone.pm' ] ],
-            expected_exception => qr/exclude path 'fixtures\/repo\/lib\/Gone\.pm' does not exist/,
+        {   test_name          => 'a path that does not exist, even among others that do',
+            args               => [ @base, pattern => qr/x/, exclude_paths => [ 'fixtures/repo/lib/Legacy', $gone ] ],
+            expected_exception => qr/\Aexclude path '\Q$gone\E' does not exist under \Q$t_dir\E, the root given at /,
         },
     );
 
