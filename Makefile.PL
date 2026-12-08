@@ -35,6 +35,10 @@ my %args = (
             bugtracker => 'https://github.com/tmhall/perl-Test-CodeAudit/issues',
         },
         no_index => { directory => [qw(t xt)] },
+
+        # The prerequisites never vary: the check below only moves the test
+        # ones where old MakeMaker can see them
+        dynamic_config => 0,
     },
     test => { TESTS => 't/*.t' },
 );
