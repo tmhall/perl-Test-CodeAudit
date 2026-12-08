@@ -34,10 +34,6 @@ BEGIN {
     }
 }
 
-# Start dir. Caller file names recorded relative to it at compile time,
-# so still resolve after test chdirs.
-my $CWD_AT_START = Path::Tiny->cwd;
-
 # Root markers, in priority order, and test dirs whose parent is root when
 # no marker. Private; shared with tests so they need not copy the lists.
 sub _ROOT_MARKERS {
@@ -171,32 +167,38 @@ sub code_audit_ok {
     return $ok;
 }
 
-# File that called code_audit_ok, per $Test::Builder::Level: wrapper raises
-# level, gets its caller. Capped at outermost caller. Undef if not a file,
-# as in string eval. Finds code_audit_ok's frame on the stack, so works
-# from any helper depth inside it.
-sub _file_calling_code_audit_ok {
-    my $code_audit_ok_sub = __PACKAGE__ . '::code_audit_ok';
+{
+    # Dir when module loaded. Caller file names recorded relative to it at
+    # compile time, so still resolve after test chdirs.
+    my $CALLER_FILES_RELATIVE_TO = Path::Tiny->cwd;
 
-    my @caller;
-    my $code_audit_ok_frame = 0;
-    while (1) {
-        @caller = caller($code_audit_ok_frame)
-            or confess "_file_calling_code_audit_ok must be called from within $code_audit_ok_sub";
+    # File that called code_audit_ok, per $Test::Builder::Level: wrapper raises
+    # level, gets its caller. Capped at outermost caller. Undef if not a file,
+    # as in string eval. Finds code_audit_ok's frame on the stack, so works
+    # from any helper depth inside it.
+    sub _file_calling_code_audit_ok {
+        my $code_audit_ok_sub = __PACKAGE__ . '::code_audit_ok';
 
-        last if $caller[3] eq $code_audit_ok_sub;
-        $code_audit_ok_frame++;
+        my @caller;
+        my $code_audit_ok_frame = 0;
+        while (1) {
+            @caller = caller($code_audit_ok_frame)
+                or confess "_file_calling_code_audit_ok must be called from within $code_audit_ok_sub";
+
+            last if $caller[3] eq $code_audit_ok_sub;
+            $code_audit_ok_frame++;
+        }
+
+        # Level 1: code_audit_ok's own caller, already in @caller
+        for my $builder_level ( reverse 1 .. $Test::Builder::Level ) {
+            last if @caller = caller( $code_audit_ok_frame + $builder_level - 1 );
+        }
+
+        my $caller_path  = path( $caller[1] )->absolute($CALLER_FILES_RELATIVE_TO);
+        my $calling_file = $caller_path->is_file ? $caller_path : undef;
+
+        return $calling_file;
     }
-
-    # Level 1: code_audit_ok's own caller, already in @caller
-    for my $builder_level ( reverse 1 .. $Test::Builder::Level ) {
-        last if @caller = caller( $code_audit_ok_frame + $builder_level - 1 );
-    }
-
-    my $caller_path  = path( $caller[1] )->absolute($CWD_AT_START);
-    my $calling_file = $caller_path->is_file ? $caller_path : undef;
-
-    return $calling_file;
 }
 
 # Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
