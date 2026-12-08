@@ -1,5 +1,16 @@
 Revision history for Test-CodeAudit
 
+0.020  2026-12-08
+    [Changed]
+      - Name the copyright holder and year in the POD (#124)
+    [Internal]
+      - Before the first CPAN release (#124):
+        - Link the README to CONTRIBUTING.md on GitHub, as the
+          distribution doesn't ship it
+        - Mark the configuration as static: the prerequisites never vary
+        - Test the latest Perl on Windows, and Perl 5.42, on the
+          merge-when-green label
+
 0.019  2026-12-08
     [Incompatible]
       - Relative paths and a relative root resolve against the current
