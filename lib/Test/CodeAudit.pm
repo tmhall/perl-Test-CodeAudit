@@ -34,15 +34,15 @@ BEGIN {
     }
 }
 
-# -find_root from the first use line giving it, for the whole process, and
-# where that line is
-my ( $FIND_ROOT_FROM_USE, $FIND_ROOT_USE_LINE );
+my $FIND_ROOT_FROM_USE;    # -find_root from the first use line giving it, for the whole process
+my $FIND_ROOT_USE_LINE;    # Where that use line is
 
 # Exporter's import, after taking out the options
 sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
     my ( $class, @args ) = @_;
 
-    my ( @imports, %options );
+    my @imports;
+    my %options;
     while (@args) {
         my $arg = shift @args;
         if ( $arg =~ /\A-/ ) {
@@ -286,7 +286,8 @@ sub _process_root {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my ( $root, $root_found_from );
+    my $root;
+    my $root_found_from;
 
     if ( defined $given_root ) {
         $root            = path($given_root)->absolute;
