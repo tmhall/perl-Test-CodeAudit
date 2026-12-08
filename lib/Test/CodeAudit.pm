@@ -45,7 +45,7 @@ sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt fo
         if ( !defined $FIND_ROOT_FROM_USE ) {
             $FIND_ROOT_FROM_USE = $find_root;
             $FIND_ROOT_USE_LINE = "$file line $line";
-        } elsif ( ( $find_root ? 1 : 0 ) != ( $FIND_ROOT_FROM_USE ? 1 : 0 ) ) {
+        } elsif ( !!$find_root != !!$FIND_ROOT_FROM_USE ) {
             Carp::confess("-find_root => $find_root conflicts with -find_root => $FIND_ROOT_FROM_USE at $FIND_ROOT_USE_LINE");
         }
     }
