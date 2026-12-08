@@ -36,7 +36,7 @@ jobs:
       matrix:
         # MIN_PERL_VERSION in Makefile.PL and the latest release, then every
         # stable release in between on the label
-        perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40"]' || '["5.8", "latest"]') }}
+        perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40", "5.42"]' || '["5.8", "latest"]') }}
     name: perl ${{ matrix.perl }}
     steps:
       - uses: actions/checkout@v7
