@@ -190,7 +190,7 @@ use strict;
 use warnings;
 use Test::More tests => 1;
 use Test::CodeAudit;
-code_audit_ok( root => '..', paths => 'whitespace', pattern => qr/\\s/ );
+code_audit_ok( root => '$temp_dir', paths => 'whitespace', pattern => qr/\\s/ );
 END_SCRIPT
 
         # Test::Script wants path relative to cwd, forward slashes, as

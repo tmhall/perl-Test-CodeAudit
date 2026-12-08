@@ -14,7 +14,29 @@ BEGIN {
     );
 }
 
-use Exporter 5.57 qw(import);    # first: modules loaded below may import from this one
+# Packages whose use line had -find_root
+my %FIND_ROOT_IN_PACKAGE;
+
+# Exporter's import, after taking out the options; first, with Exporter:
+# modules loaded below may import from this one
+use Exporter 5.57 ();
+
+sub import {
+    my ( $class, @args ) = @_;
+
+    my @options = grep {/\A-/} @args;
+    my @imports = grep { !/\A-/ } @args;
+
+    for my $option (@options) {
+        Carp::confess("Unrecognized import option: $option") if $option ne '-find_root';
+        $FIND_ROOT_IN_PACKAGE{ scalar caller } = 1;
+    }
+
+    # Level 1: exports to the package with the use line
+    local $Exporter::ExportLevel = 1;    ## no critic (Variables::ProhibitPackageVars) Exporter's own setting
+    return Exporter::import( $class, @imports );
+}
+
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
 use English qw(-no_match_vars);
@@ -52,6 +74,7 @@ sub code_audit_ok {
     my %args = @_;
 
     my $given_root          = delete $args{root};
+    my $given_find_root     = delete $args{find_root};
     my $paths               = delete $args{paths};
     my $exclude_paths       = delete $args{exclude_paths};
     my $skip_named          = delete $args{skip_named};
@@ -66,13 +89,31 @@ sub code_audit_ok {
     confess 'paths is required'                               if !defined $paths;
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my $calling_file        = _file_calling_code_audit_ok();
-    my $root                = _process_root( $given_root, $calling_file );
-    my @search_paths        = _process_paths( $paths, $root );
-    my %excluded_identities = _process_exclude_paths( $exclude_paths, $root, $calling_file );
-    my @skipped_names       = _process_skip_named($skip_named);
-    my $included_exts       = _process_exts($include_exts);
-    my $excluded_exts       = _process_exts($exclude_exts);
+    my $calling_file = _file_calling_code_audit_ok();
+    my $find_root    = _process_find_root( $given_find_root, scalar caller );
+
+    my ( $root, $root_found_from ) = _process_root(
+        root         => $given_root,
+        find_root    => $find_root,
+        calling_file => $calling_file,
+    );
+
+    my @search_paths = _process_paths(
+        paths           => $paths,
+        root            => $root,
+        root_found_from => $root_found_from,
+    );
+
+    my %excluded_identities = _process_exclude_paths(
+        exclude_paths   => $exclude_paths,
+        root            => $root,
+        root_found_from => $root_found_from,
+        calling_file    => $calling_file,
+    );
+
+    my @skipped_names = _process_skip_named($skip_named);
+    my $included_exts = _process_exts($include_exts);
+    my $excluded_exts = _process_exts($exclude_exts);
 
     my @rules = _process_rules(
         pattern             => $pattern,
@@ -82,6 +123,11 @@ sub code_audit_ok {
     );
 
     my $test_name = _process_name( $name, \@rules );
+
+    # Args all valid: a found root is worth a note
+    if ( $find_root && !defined $given_root ) {
+        _note_root_found_away_from_cwd( $root, $root_found_from );
+    }
 
     my @files = _find_files(
         search_paths        => \@search_paths,
@@ -201,66 +247,117 @@ sub code_audit_ok {
     }
 }
 
-# Root, as real path: root arg, else TEST_CODEAUDIT_ROOT, else found above
-# calling file. Relative root resolves against calling file's dir.
+# find_root: argument, else -find_root on calling package's use line, else
+# TEST_CODEAUDIT_FIND_ROOT
+sub _process_find_root {
+    my ( $given_find_root, $calling_package ) = @_;
+
+    my $find_root
+        = defined $given_find_root                ? $given_find_root
+        : $FIND_ROOT_IN_PACKAGE{$calling_package} ? 1
+        :                                           $ENV{TEST_CODEAUDIT_FIND_ROOT};
+
+    return $find_root ? 1 : 0;
+}
+
+# Root, as real path, and how it was chosen: root arg, against cwd if
+# relative; else, with find_root, found above calling file; else cwd
 sub _process_root {
-    my ( $given_root, $calling_file ) = @_;
+    my %args = @_;
 
-    # Empty root = none, so TEST_CODEAUDIT_ROOT= unsets it
-    my $given
-        = defined $given_root               ? $given_root
-        : defined $ENV{TEST_CODEAUDIT_ROOT} ? $ENV{TEST_CODEAUDIT_ROOT}
-        :                                     '';
-    my $root = length $given ? path($given) : undef;
+    my $given_root   = delete $args{root};
+    my $find_root    = delete $args{find_root};
+    my $calling_file = delete $args{calling_file};
 
-    if ( !$root || !$root->is_absolute ) {
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+
+    my ( $root, $root_found_from );
+
+    if ( defined $given_root ) {
+        $root            = path($given_root)->absolute;
+        $root_found_from = 'the root given';
+
+    } elsif ($find_root) {
         if ( !$calling_file ) {
-            confess $root
-                ? "cannot resolve root '$root': the calling file is unknown, so give an absolute root"
-                : 'cannot find the repository root: the calling file is unknown; pass an absolute root or set TEST_CODEAUDIT_ROOT';
+            confess 'cannot find the root: the calling file is unknown, as in a string eval; pass root => ...';
         }
 
         my $caller_dir = $calling_file->parent->realpath;
 
-        if ($root) {
-            # Relative root: resolve against calling file's dir
-            $root = $caller_dir->child($root);
+        # Find root in or above calling file's dir
+        my @caller_dir_to_rootdir = ($caller_dir);
 
-        } else {
-            # Find repo root in or above calling file's dir
-            my @caller_dir_to_rootdir = ($caller_dir);
-
-            while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
-                push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
-            }
-
-            # Candidates, best first: dirs with each marker, in marker order,
-            # nearest first; then parent of outermost test dir
-            my @candidates;
-
-            for my $marker ( _ROOT_MARKERS() ) {
-                push @candidates, grep { $_->child($marker)->exists } @caller_dir_to_rootdir;
-            }
-
-            my %test_dirs = map { $_ => 1 } _TEST_DIRS();
-            push @candidates, map { $_->parent } grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir;
-
-            $root = $candidates[0]
-                or confess "cannot find the repository root above $caller_dir; pass root => ... or set TEST_CODEAUDIT_ROOT";
+        while ( !$caller_dir_to_rootdir[-1]->is_rootdir ) {
+            push @caller_dir_to_rootdir, $caller_dir_to_rootdir[-1]->parent;
         }
+
+        # Candidates, best first: dirs with each marker, in marker order,
+        # nearest first; then parent of outermost test dir
+        my @candidates;
+
+        for my $marker ( _ROOT_MARKERS() ) {
+            for my $dir ( grep { $_->child($marker)->exists } @caller_dir_to_rootdir ) {
+                push @candidates, {    #
+                    dir        => $dir,
+                    found_from => "the root found from $marker",
+                };
+            }
+        }
+
+        my %test_dirs = map { $_ => 1 } _TEST_DIRS();
+
+        for my $test_dir ( grep { $test_dirs{ $_->basename } } reverse @caller_dir_to_rootdir ) {
+            push @candidates, {    #
+                dir        => $test_dir->parent,
+                found_from => 'the root found as the parent of ' . $test_dir->basename,
+            };
+        }
+
+        my $best_candidate = $candidates[0]
+            or confess "cannot find the root above $caller_dir; pass root => ...";
+
+        $root            = $best_candidate->{dir};
+        $root_found_from = $best_candidate->{found_from};
+
+    } else {
+        $root            = Path::Tiny->cwd;
+        $root_found_from = 'the current directory';
     }
 
     if ( !$root->is_dir ) {
         confess "root '$root' is not a directory";
     }
 
-    return $root->realpath;
+    return ( $root->realpath, $root_found_from );
+}
+
+# Root found elsewhere than cwd: say so, once per root, so a surprise root
+# shows under prove -v
+{
+    my %noted_roots;
+
+    sub _note_root_found_away_from_cwd {
+        my ( $root, $root_found_from ) = @_;
+
+        return if $root eq Path::Tiny->cwd->realpath;
+        return if $noted_roots{$root}++;
+
+        Test::Builder->new->note("code_audit_ok: relative paths resolve against $root, $root_found_from");
+
+        return;
+    }
 }
 
 # Files and dirs to search, as real paths, relative to root or absolute.
-# Missing: bug in test file, so die.
+# Missing: bug in test file, so die, saying where it was looked for.
 sub _process_paths {
-    my ( $paths, $root ) = @_;
+    my %args = @_;
+
+    my $paths           = delete $args{paths};
+    my $root            = delete $args{root};
+    my $root_found_from = delete $args{root_found_from};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my @given = ref $paths eq 'ARRAY' ? @$paths : ($paths)
         or confess 'paths must not be an empty list';
@@ -269,7 +366,13 @@ sub _process_paths {
 
     for my $given (@given) {
         my $path = path($given)->absolute($root);
-        confess "path '$given' does not exist ($path)" if !$path->exists;
+
+        if ( !$path->exists ) {
+            confess path($given)->is_absolute
+                ? "path '$given' does not exist"
+                : "path '$given' does not exist under $root, $root_found_from";
+        }
+
         push @search_paths, $path->realpath;
     }
 
@@ -280,13 +383,26 @@ sub _process_paths {
 # plus calling file: holds the patterns, so would match itself. Missing path
 # dies: stale exclusion would silently cover a new file added there later.
 sub _process_exclude_paths {
-    my ( $exclude_paths, $root, $calling_file ) = @_;
+    my %args = @_;
+
+    my $exclude_paths   = delete $args{exclude_paths};
+    my $root            = delete $args{root};
+    my $root_found_from = delete $args{root_found_from};
+    my $calling_file    = delete $args{calling_file};
+
+    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my @paths;
 
     for my $given ( @{ $exclude_paths || [] } ) {
         my $path = path($given)->absolute($root);
-        confess "exclude path '$given' does not exist ($path)" if !$path->exists;
+
+        if ( !$path->exists ) {
+            confess path($given)->is_absolute
+                ? "exclude path '$given' does not exist"
+                : "exclude path '$given' does not exist under $root, $root_found_from";
+        }
+
         push @paths, $path;
     }
 
@@ -691,9 +807,17 @@ Arguments:
 
 =item root
 
-The repository root for this call: an absolute path, or one relative to the
-calling file's directory, so C<root =E<gt> '..'> in F<t/code-audit.t> is the
-directory above F<t/>. Without it, the root is found as L</ROOT> describes.
+The directory that relative paths in C<paths> and C<exclude_paths> resolve
+against: an absolute path, or one relative to the current directory. Without
+it, the root is the current directory, or the one L</find_root> finds. See
+L</ROOT>.
+
+=item find_root
+
+True to find the root above the calling file, as L</ROOT> describes, so a test
+works wherever it is run from. False to resolve against the current directory
+even when C<-find_root> or C<TEST_CODEAUDIT_FIND_ROOT> would turn finding on.
+A C<root> argument wins over both.
 
 =item paths
 
@@ -890,7 +1014,8 @@ C<name> to choose a shorter one.
 
 A mistake in the arguments is a bug in the test file, so the call dies
 (C<confess>) instead of failing, before anything is searched. Mistakes include
-an unrecognized argument, a root that cannot be found or is not a directory, a
+an unrecognized argument, a root that is not a directory or that
+C<find_root> cannot find, a
 C<paths> that is missing or an empty list, a path that does not exist, an
 C<exclude_paths> entry that does not exist, a C<skip_named> entry that is a
 path or a pattern, no
@@ -901,24 +1026,56 @@ key.
 
 =head1 ROOT
 
-Relative paths in C<paths> and C<exclude_paths> resolve against the
-repository root, never the current directory, so a test gives the same result
-wherever C<prove> runs. The root is the first of these that applies:
+Relative paths in C<paths> and C<exclude_paths> resolve against the root, and
+listed files are shown relative to it. By default the root is the current
+directory, as for most tools, so run C<prove> from the top of your
+distribution. The root is the first of these that applies:
 
 =over 4
 
 =item 1.
 
-The C<root> argument. Since a relative C<root> resolves against the calling
-file's directory, C<root =E<gt> '.'> makes C<paths> relative to the test
-file's own directory instead of the repository.
+The C<root> argument, an absolute path or one relative to the current
+directory.
 
 =item 2.
 
-The C<TEST_CODEAUDIT_ROOT> environment variable, read like C<root>. Set it to
-an absolute path to fix the root for a whole test suite.
+With C<find_root>, the root found above the calling file, as below.
 
 =item 3.
+
+The current directory.
+
+=back
+
+Finding the root lets a test run from anywhere, such as from inside F<xt/>.
+Run from the top of the distribution, it usually finds the current directory,
+so it changes nothing there. It is on when the first of these that is set is
+true:
+
+=over 4
+
+=item 1.
+
+The C<find_root> argument.
+
+=item 2.
+
+C<-find_root> on the C<use> line, for every call from that package:
+
+    use Test::CodeAudit -find_root;
+
+=item 3.
+
+The C<TEST_CODEAUDIT_FIND_ROOT> environment variable, for a whole test run.
+
+=back
+
+The root found is the first of these:
+
+=over 4
+
+=item 1.
 
 A root marker. The markers, in priority order, are F<.git>, F<.hg>, F<.bzr>,
 F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and F<MANIFEST>. For
@@ -928,20 +1085,28 @@ or a file in worktrees and submodules) beats a nearer build file, and
 F<Makefile.PL> beats a nearer F<dist.ini>. F<.svn> and F<CVS> are not markers,
 because they can appear in every directory of a checkout.
 
-=item 4.
+=item 2.
 
 The parent of the outermost F<t>, F<xt> or F<qa> directory on the calling
 file's path.
 
 =back
 
+If none is found, the call dies. When the root found is not the current
+directory, the first call that finds it says so in a note, which C<prove -v>
+shows:
+
+    # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
+
+A path that does not exist makes the call die, naming the root and how it was
+chosen:
+
+    path 'lib' does not exist under /home/me/My-Dist/xt, the current directory
+
 The calling file is the one that called C<code_audit_ok>. A wrapper that
 raises C<$Test::Builder::Level> by one makes it the wrapper's caller, as it
 does for the failure's file and line. The calling file is also the one file
 an audit skips.
-
-Every call needs a root, even with only absolute paths, because listed files
-are shown relative to it. If no root is found, the call dies.
 
 =head1 READING FILES
 
@@ -1070,8 +1235,7 @@ needs to understand the code.
 The closest in what it does, though it is made for finding C<FIXME> and
 C<TODO> markers. It searches files line by line for a pattern and lists every
 matching line. It records one test per file and sets the plan itself, so a test
-file holds only one search. It has no way to excuse a match, and its paths
-resolve against the current directory.
+file holds only one search. It has no way to excuse a match.
 
 =item L<Test::File::Contents>
 

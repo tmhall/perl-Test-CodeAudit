@@ -25,8 +25,6 @@ use Test::Script;
 my $temp     = Path::Tiny->tempdir;
 my $temp_dir = $temp->realpath;
 
-delete $ENV{TEST_CODEAUDIT_ROOT};
-
 my $audit_helper = <<'END_HELPER';
 package AuditHelper;
 use strict;
@@ -63,7 +61,7 @@ use lib '${\ $repo->child('lib') }';
 use Test::More tests => 1;
 use Test::CodeAudit;
 use AuditHelper;
-$call( root => '..', pattern => qr/FORBIDDEN/, paths => $paths );
+$call( root => '$repo', pattern => qr/FORBIDDEN/, paths => $paths );
 END_SCRIPT
 
     # Test::Script wants path relative to cwd, forward slashes, as Path::Tiny
