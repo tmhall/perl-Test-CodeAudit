@@ -8,10 +8,13 @@ our $VERSION = '0.016';
 
 BEGIN {
     # Export assertion by default, like Test::More
-    our @EXPORT = qw(code_audit_ok);    ## no critic (Modules::ProhibitAutomaticExportation)
+    ## no critic (Modules::ProhibitAutomaticExportation)
+    our @EXPORT = qw(
+        code_audit_ok
+    );
 }
 
-use Exporter 5.57 qw(import);           # first: modules loaded below may import from this one
+use Exporter 5.57 qw(import);    # first: modules loaded below may import from this one
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
 use English qw(-no_match_vars);
