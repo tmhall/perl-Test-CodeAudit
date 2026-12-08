@@ -1,5 +1,15 @@
 Revision history for Test-CodeAudit
 
+0.019  2026-12-08
+    [Incompatible]
+      - Relative paths and a relative root resolve against the current
+        directory, not a root found above the test file; the
+        TEST_CODEAUDIT_ROOT environment variable is gone (#118)
+    [Added]
+      - find_root, -find_root on the use line, and TEST_CODEAUDIT_FIND_ROOT
+        find the root above the test file, noting it when it isn't the
+        current directory; a missing path's error names the root (#118)
+
 0.018  2026-12-08
     [Internal]
       - Scope the directory caller file names resolve against to the sub
