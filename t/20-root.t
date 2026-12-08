@@ -268,12 +268,12 @@ subtest 'code_audit_ok(find_root => 1, ...) without a root marker finds the pare
     code_audit_ok_root(%$_) for @cases;
 };
 
-subtest 'code_audit_ok(...) finds the root with -find_root or TEST_CODEAUDIT_FIND_ROOT, unless find_root => 0' => sub {
+subtest 'code_audit_ok(...) finds the root with -find_root => 1 or TEST_CODEAUDIT_FIND_ROOT, unless turned off' => sub {
     my @cases = (
         {   test_name     => '-find_root on the use line',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/x.t',
-            use_options   => '-find_root',
+            use_options   => '-find_root 1',
             args          => "paths => 'lib'",
             expected_root => 'git',
             expected_note => 'the root found from .git',
@@ -281,7 +281,7 @@ subtest 'code_audit_ok(...) finds the root with -find_root or TEST_CODEAUDIT_FIN
         {   test_name     => '-find_root covers only the package with the use line',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/x.t',
-            use_options   => '-find_root',
+            use_options   => '-find_root 1',
             call_package  => 'Other',
             args          => "paths => 'lib'",
             expected_root => '.',
@@ -297,9 +297,17 @@ subtest 'code_audit_ok(...) finds the root with -find_root or TEST_CODEAUDIT_FIN
         {   test_name     => 'find_root => 0 beats -find_root',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/x.t',
-            use_options   => '-find_root',
+            use_options   => '-find_root 1',
             args          => "paths => 'lib', find_root => 0",
             expected_root => '.',
+        },
+        {   test_name                    => '-find_root => 0 beats TEST_CODEAUDIT_FIND_ROOT',
+            tree                         => ['git/.git/HEAD'],
+            script                       => 'git/t/x.t',
+            use_options                  => '-find_root 0',
+            args                         => "paths => 'lib'",
+            ENV_TEST_CODEAUDIT_FIND_ROOT => 1,
+            expected_root                => '.',
         },
         {   test_name                    => 'find_root => 0 beats TEST_CODEAUDIT_FIND_ROOT',
             tree                         => ['git/.git/HEAD'],
@@ -373,9 +381,15 @@ subtest 'code_audit_ok(...) dies, saying how the root was chosen' => sub {
         },
         {   test_name          => 'an unrecognized option on the use line',
             script             => 'git/t/x.t',
-            use_options        => '-find_roots',
+            use_options        => '-find_roots 1',
             args               => "paths => 'lib'",
             expected_exception => qr/^Unrecognized import option: -find_roots at /m,
+        },
+        {   test_name          => 'an option on the use line without a value',
+            script             => 'git/t/x.t',
+            use_options        => '-find_root',
+            args               => "paths => 'lib'",
+            expected_exception => qr/^No value for import option -find_root at /m,
         },
     );
 

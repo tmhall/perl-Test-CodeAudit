@@ -14,27 +14,34 @@ BEGIN {
     );
 }
 
-# Packages whose use line had -find_root
+# Each package's -find_root value from its use line
 my %FIND_ROOT_IN_PACKAGE;
 
 # Exporter's import, after taking out the options; first, with Exporter:
 # modules loaded below may import from this one
 use Exporter 5.57 ();
 
-sub import {
+sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
     my ( $class, @args ) = @_;
 
-    my @options = grep {/\A-/} @args;
-    my @imports = grep { !/\A-/ } @args;
-
-    for my $option (@options) {
-        Carp::confess("Unrecognized import option: $option") if $option ne '-find_root';
-        $FIND_ROOT_IN_PACKAGE{ scalar caller } = 1;
+    my ( @imports, %options );
+    while (@args) {
+        my $arg = shift @args;
+        if ( $arg =~ /\A-/ ) {
+            Carp::confess("No value for import option $arg") if !@args;
+            $options{$arg} = shift @args;
+        } else {
+            push @imports, $arg;
+        }
     }
 
-    # Level 1: exports to the package with the use line
-    local $Exporter::ExportLevel = 1;    ## no critic (Variables::ProhibitPackageVars) Exporter's own setting
-    return Exporter::import( $class, @imports );
+    my $find_root = delete $options{-find_root};
+    Carp::confess( 'Unrecognized import option: ' . join ', ', sort keys %options ) if %options;
+
+    $FIND_ROOT_IN_PACKAGE{ scalar caller } = $find_root if defined $find_root;
+
+    @_ = ( $class, @imports );
+    goto &Exporter::import;
 }
 
 use Carp qw(confess);
@@ -253,9 +260,9 @@ sub _process_find_root {
     my ( $given_find_root, $calling_package ) = @_;
 
     my $find_root
-        = defined $given_find_root                ? $given_find_root
-        : $FIND_ROOT_IN_PACKAGE{$calling_package} ? 1
-        :                                           $ENV{TEST_CODEAUDIT_FIND_ROOT};
+        = defined $given_find_root                        ? $given_find_root
+        : defined $FIND_ROOT_IN_PACKAGE{$calling_package} ? $FIND_ROOT_IN_PACKAGE{$calling_package}
+        :                                                   $ENV{TEST_CODEAUDIT_FIND_ROOT};
 
     return $find_root ? 1 : 0;
 }
@@ -1063,7 +1070,7 @@ The C<find_root> argument.
 
 C<-find_root> on the C<use> line, for every call from that package:
 
-    use Test::CodeAudit -find_root;
+    use Test::CodeAudit -find_root => 1;
 
 =item 3.
 
