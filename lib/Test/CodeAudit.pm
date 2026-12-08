@@ -14,8 +14,9 @@ BEGIN {
     );
 }
 
-# Each package's -find_root value from its use line
-my %FIND_ROOT_IN_PACKAGE;
+# -find_root from the first use line giving it, for the whole process, and
+# where that line is
+my ( $FIND_ROOT_FROM_USE, $FIND_ROOT_USE_LINE );
 
 # Exporter's import, after taking out the options; first, with Exporter:
 # modules loaded below may import from this one
@@ -38,7 +39,16 @@ sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt fo
     my $find_root = delete $options{-find_root};
     Carp::confess( 'Unrecognized import option: ' . join ', ', sort keys %options ) if %options;
 
-    $FIND_ROOT_IN_PACKAGE{ scalar caller } = $find_root if defined $find_root;
+    if ( defined $find_root ) {
+        my ( undef, $file, $line ) = caller;
+
+        if ( !defined $FIND_ROOT_FROM_USE ) {
+            $FIND_ROOT_FROM_USE = $find_root;
+            $FIND_ROOT_USE_LINE = "$file line $line";
+        } elsif ( ( $find_root ? 1 : 0 ) != ( $FIND_ROOT_FROM_USE ? 1 : 0 ) ) {
+            Carp::confess("-find_root => $find_root conflicts with -find_root => $FIND_ROOT_FROM_USE at $FIND_ROOT_USE_LINE");
+        }
+    }
 
     @_ = ( $class, @imports );
     goto &Exporter::import;
@@ -97,7 +107,7 @@ sub code_audit_ok {
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
     my $calling_file = _file_calling_code_audit_ok();
-    my $find_root    = _process_find_root( $given_find_root, scalar caller );
+    my $find_root    = _process_find_root($given_find_root);
 
     my ( $root, $root_found_from ) = _process_root(
         root         => $given_root,
@@ -254,15 +264,15 @@ sub code_audit_ok {
     }
 }
 
-# find_root: argument, else -find_root on calling package's use line, else
+# find_root: argument, else -find_root on a use line, else
 # TEST_CODEAUDIT_FIND_ROOT
 sub _process_find_root {
-    my ( $given_find_root, $calling_package ) = @_;
+    my ($given_find_root) = @_;
 
     my $find_root
-        = defined $given_find_root                        ? $given_find_root
-        : defined $FIND_ROOT_IN_PACKAGE{$calling_package} ? $FIND_ROOT_IN_PACKAGE{$calling_package}
-        :                                                   $ENV{TEST_CODEAUDIT_FIND_ROOT};
+        = defined $given_find_root    ? $given_find_root
+        : defined $FIND_ROOT_FROM_USE ? $FIND_ROOT_FROM_USE
+        :                               $ENV{TEST_CODEAUDIT_FIND_ROOT};
 
     return $find_root ? 1 : 0;
 }
@@ -1068,9 +1078,19 @@ The C<find_root> argument.
 
 =item 2.
 
-C<-find_root> on the C<use> line, for every call from that package:
+C<-find_root> on a C<use> line, for every call in the process, whichever
+package it is in:
 
     use Test::CodeAudit -find_root => 1;
+
+So a suite's own test module can turn it on for every test that loads it:
+
+    package My::Test;
+
+    use Test::CodeAudit -find_root => 1;
+
+Every C<use> line that gives C<-find_root> must agree, as true or false. One
+that differs from an earlier one dies, naming where the earlier one is.
 
 =item 3.
 
