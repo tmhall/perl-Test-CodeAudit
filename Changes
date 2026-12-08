@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.016  2026-12-07
+    [Internal]
+      - CI runs the tests four at a time (#115)
+
 0.015  2026-12-03
     [Internal]
       - Move the workflows to actions/checkout@v7, on Node.js 24 (#113)
