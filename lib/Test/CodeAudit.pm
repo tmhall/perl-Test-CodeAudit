@@ -14,49 +14,10 @@ BEGIN {
     );
 }
 
-# -find_root from the first use line giving it, for the whole process, and
-# where that line is
-my ( $FIND_ROOT_FROM_USE, $FIND_ROOT_USE_LINE );
-
-# Exporter's import, after taking out the options; first, with Exporter:
-# modules loaded below may import from this one
-use Exporter 5.57 ();
-
-sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
-    my ( $class, @args ) = @_;
-
-    my ( @imports, %options );
-    while (@args) {
-        my $arg = shift @args;
-        if ( $arg =~ /\A-/ ) {
-            Carp::confess("No value for import option $arg") if !@args;
-            $options{$arg} = shift @args;
-        } else {
-            push @imports, $arg;
-        }
-    }
-
-    my $find_root = delete $options{-find_root};
-    Carp::confess( 'Unrecognized import option: ' . join ', ', sort keys %options ) if %options;
-
-    if ( defined $find_root ) {
-        my ( undef, $file, $line ) = caller;
-
-        if ( !defined $FIND_ROOT_FROM_USE ) {
-            $FIND_ROOT_FROM_USE = $find_root;
-            $FIND_ROOT_USE_LINE = "$file line $line";
-        } elsif ( !!$find_root != !!$FIND_ROOT_FROM_USE ) {
-            Carp::confess("-find_root => $find_root conflicts with -find_root => $FIND_ROOT_FROM_USE at $FIND_ROOT_USE_LINE");
-        }
-    }
-
-    @_ = ( $class, @imports );
-    goto &Exporter::import;
-}
-
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
 use English qw(-no_match_vars);
+use Exporter 5.57 ();
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -71,6 +32,43 @@ BEGIN {
         *is_regexp = sub { ref $_[0] eq 'Regexp' };
         *_with_m   = \&_with_m_from_stringified;
     }
+}
+
+# -find_root from the first use line giving it, for the whole process, and
+# where that line is
+my ( $FIND_ROOT_FROM_USE, $FIND_ROOT_USE_LINE );
+
+# Exporter's import, after taking out the options
+sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
+    my ( $class, @args ) = @_;
+
+    my ( @imports, %options );
+    while (@args) {
+        my $arg = shift @args;
+        if ( $arg =~ /\A-/ ) {
+            confess "No value for import option $arg" if !@args;
+            $options{$arg} = shift @args;
+        } else {
+            push @imports, $arg;
+        }
+    }
+
+    my $find_root = delete $options{-find_root};
+    confess 'Unrecognized import option: ' . join ', ', sort keys %options if %options;
+
+    if ( defined $find_root ) {
+        my ( undef, $file, $line ) = caller;
+
+        if ( !defined $FIND_ROOT_FROM_USE ) {
+            $FIND_ROOT_FROM_USE = $find_root;
+            $FIND_ROOT_USE_LINE = "$file line $line";
+        } elsif ( !!$find_root != !!$FIND_ROOT_FROM_USE ) {
+            confess "-find_root => $find_root conflicts with -find_root => $FIND_ROOT_FROM_USE at $FIND_ROOT_USE_LINE";
+        }
+    }
+
+    @_ = ( $class, @imports );
+    goto &Exporter::import;
 }
 
 # Root markers, in priority order, and test dirs whose parent is root when
