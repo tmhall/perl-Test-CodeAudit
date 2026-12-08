@@ -1,9 +1,9 @@
 name: tests
 
-# Each push to a pull request tests the oldest and latest Perls, and the latest
-# also runs the author tests and builds the distribution.  The merge-when-green
-# label adds the Perls in between, on the same commit, and merge-when-green
-# waits for them.
+# Each push to a pull request tests the oldest and latest Perls on Linux, and
+# the latest also runs the author tests and builds the distribution.  The
+# merge-when-green label adds the Perls in between, and the latest Perl on
+# Windows and macOS, on the same commit, and merge-when-green waits for them.
 
 on:
   pull_request:
@@ -15,29 +15,40 @@ permissions:
 jobs:
   tests:
     if: github.event.action != 'labeled' || github.event.label.name == 'merge-when-green'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
 
     # Billed by wall clock.  Tests mostly wait, so 4 beats 2 vCPUs.  Covers
     # prove and make disttest.
     env:
       HARNESS_OPTIONS: j4
 
+    # The steps are bash scripts, Windows included
+    defaults:
+      run:
+        shell: bash
+
     # A push cancels the tests of the commit before it.  Each leg of a labeled
     # run is in a group of its own, so nothing cancels it: merge-when-green
     # would take a cancelled run on its commit for a failure.  Every group
     # names the leg, or the legs of one run would cancel each other.
     concurrency:
-      group: ${{ github.event.action == 'labeled' && format('tests-{0}-{1}', github.run_id, matrix.perl) || format('tests-pr-{0}-{1}', github.event.pull_request.number, matrix.perl) }}
+      group: ${{ github.event.action == 'labeled' && format('tests-{0}-{1}-{2}', github.run_id, matrix.os, matrix.perl) || format('tests-pr-{0}-{1}-{2}', github.event.pull_request.number, matrix.os, matrix.perl) }}
       cancel-in-progress: true
 
     strategy:
       # Every Perl reports, so one failure doesn't hide another
       fail-fast: false
       matrix:
-        # MIN_PERL_VERSION in Makefile.PL and the latest release, then every
-        # stable release in between on the label
+        # On Linux, MIN_PERL_VERSION in Makefile.PL and the latest release,
+        # then every stable release in between on the label
+        os: [ubuntu-latest]
         perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40", "5.42"]' || '["5.8", "latest"]') }}
-    name: perl ${{ matrix.perl }}
+
+        # On the label, the latest on Windows, where files have no inodes,
+        # and macOS, where file names ignore case.  Each runs only t: the
+        # author tests and the distribution are the same everywhere.
+        include: ${{ fromJSON(github.event.action == 'labeled' && '[{"os":"windows-latest","perl":"latest"}, {"os":"macos-latest","perl":"latest"}]' || '[]') }}
+    name: perl ${{ matrix.perl }} on ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -58,7 +69,7 @@ jobs:
 
       # xt/changes.t reads Changes with it
       - name: Install CPAN::Changes
-        if: matrix.perl == 'latest'
+        if: matrix.perl == 'latest' && runner.os == 'Linux'
         run: cpanm --notest CPAN::Changes
 
       # Failures show their diagnostics; a passing run writes nothing to
@@ -68,7 +79,7 @@ jobs:
       - name: Run the tests
         run: |
           status=0
-          prove -lr ${{ matrix.perl == 'latest' && 't xt' || 't' }} 2> "$RUNNER_TEMP/stderr.txt" || status=$?
+          prove -lr ${{ matrix.perl == 'latest' && runner.os == 'Linux' && 't xt' || 't' }} 2> "$RUNNER_TEMP/stderr.txt" || status=$?
           cat "$RUNNER_TEMP/stderr.txt" >&2
           if [ "$status" -ne 0 ]; then
               exit "$status"
@@ -79,13 +90,13 @@ jobs:
           fi
 
       - name: Write the Makefile
-        if: matrix.perl == 'latest'
+        if: matrix.perl == 'latest' && runner.os == 'Linux'
         run: perl Makefile.PL
 
       # distcheck lists the differences between the MANIFEST and the files in
       # the checkout, but exits 0 even when there are some
       - name: Check the MANIFEST against the tracked files
-        if: matrix.perl == 'latest'
+        if: matrix.perl == 'latest' && runner.os == 'Linux'
         run: |
           make distcheck 2>&1 | tee "$RUNNER_TEMP/distcheck.out"
           if grep -E '^(Not in MANIFEST|No such file):' "$RUNNER_TEMP/distcheck.out"; then
@@ -96,5 +107,5 @@ jobs:
       # Builds the contents of the tarball from the MANIFEST and runs the tests
       # there, so a file the tests need but the MANIFEST leaves out fails
       - name: Run the tests from the contents of the tarball
-        if: matrix.perl == 'latest'
+        if: matrix.perl == 'latest' && runner.os == 'Linux'
         run: make disttest
