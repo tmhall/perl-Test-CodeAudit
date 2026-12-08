@@ -28,4 +28,4 @@ perl Makefile.PL && make test
 prove -lr t xt
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and commit format.
+See [CONTRIBUTING.md](https://github.com/tmhall/perl-Test-CodeAudit/blob/main/CONTRIBUTING.md) for the branch and commit format.
