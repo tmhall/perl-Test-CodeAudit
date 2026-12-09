@@ -790,7 +790,7 @@ later.
     );
 
 Exported by default. Records one test result, and returns true if no file
-matched. C<root> and C<find_root> are described under L</ROOT>.
+matched. C<root> and C<find_root> are described under L</RELATIVE PATHS>.
 
 =head3 name
 
@@ -803,8 +803,8 @@ C<name>, the second call in the L</SYNOPSIS> shows:
 
 Required. A file or directory, or an array reference of them, as strings or
 objects that stringify, such as L<Path::Tiny>. Directories are searched
-recursively. Relative paths resolve against the L</ROOT>. An audit with no
-files to search passes.
+recursively. Relative paths resolve as L</RELATIVE PATHS> describes. An
+audit with no files to search passes.
 
 A path named here is searched even if C<skip_named>, C<include_exts> or
 C<exclude_exts> would skip it:
@@ -908,25 +908,26 @@ one holding a password, out of the log, name it:
 
     rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
 
-=head1 ROOT
+=head1 RELATIVE PATHS
 
-Relative paths resolve against the root, and files are listed relative to
-it. By default it is the current directory, so run C<prove> from the top of
-the distribution.
+Relative paths in C<paths> and C<exclude_paths> resolve against the current
+directory, unless C<root> or C<find_root> says otherwise. Failing files are
+listed relative to the same directory.
 
-To run a test from anywhere, such as from inside F<xt/>, use either:
+So run C<prove> from the top of the distribution, or, to run a test from
+anywhere, such as from inside F<xt/>, use either:
 
 =over 4
 
 =item root
 
-A directory, absolute or relative to the current directory. Wins over
-C<find_root>.
+The directory to resolve against, absolute or relative to the current
+directory. Wins over C<find_root>.
 
 =item find_root
 
-True to find the root above the calling file; false for the current
-directory. Wins over C<-find_root>:
+True to resolve against the root found above the calling file, as below;
+false for the current directory. Wins over C<-find_root>:
 
     use Test::CodeAudit -find_root => 1;    # every call in the process
 
