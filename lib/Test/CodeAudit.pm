@@ -936,13 +936,12 @@ C<use> line with C<-find_root> must agree.
 
 =back
 
-To find the root, it tries each marker in turn: F<.git> (a directory or
-file), F<.hg>, F<.bzr>, F<Makefile.PL>, F<Build.PL>, F<dist.ini>,
-F<cpanfile>, F<MANIFEST>. The nearest directory at or above the calling file
-that has the marker is the root, so a F<.git> beats a nearer F<Makefile.PL>.
-Failing that, it is the parent of the outermost F<t>, F<xt> or F<qa> on the
-calling file's path. Failing that, the call dies. When the root found isn't
-the current directory, the first call notes it:
+The root found is the repository: the nearest directory at or above the
+calling file with F<.git> or another version-control directory. Without one,
+it is the distribution, the nearest with a file such as F<Makefile.PL> or
+F<dist.ini>, and failing that, the parent of the F<t> or F<xt> directory the
+test is in. When the root isn't the current working directory, the first
+call notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
 
