@@ -924,8 +924,8 @@ directory, such as from inside F<xt/>. The root is the nearest directory at
 or above the calling file with F<.git> or another version-control directory.
 Without one, it is the distribution, the nearest with a file such as
 F<Makefile.PL> or F<dist.ini>, and failing that, the parent of the F<t> or
-F<xt> directory the test is in. When the root isn't the current working
-directory, the first call notes it:
+F<xt> directory the test is in. When the root it finds isn't the current
+working directory, the first call notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
 
