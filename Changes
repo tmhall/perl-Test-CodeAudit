@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.023  2026-12-08
+    [Internal]
+      - Keep the test fixtures LF on checkout, so the tests pass where git
+        converts line endings, as on Windows CI (#130)
+
 0.022  2026-12-08
     [Fixed]
       - Run the script tests when the temp directory is on another drive
