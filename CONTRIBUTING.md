@@ -26,6 +26,12 @@ Issue #2 Add the issue-reference check
 
 Start the description with `Closes #<number>` so the issue closes on merge; the pull request template does this for you. The `issue-reference` check fails a pull request whose branch or commits break the rules above, and warns when `Closes #<number>` is missing.
 
+Each push runs the tests on every supported Perl on Linux and the latest on Windows. Once the pull request is reviewed, turn on auto-merge, and GitHub merges it when the `all-tests`, `lint` and `issue-reference` checks pass:
+
+```bash
+gh pr merge --auto --merge
+```
+
 ## Versions and Changes
 
 Every pull request bumps `$VERSION` in `lib/Test/CodeAudit.pm` by 0.001 (0.011, 0.012 and so on) and adds an entry to the top of `Changes` naming the new version, the date and the issue:

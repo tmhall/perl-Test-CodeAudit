@@ -1,7 +1,7 @@
 name: lint
 
-# perltidy and Perl::Critic in one job: each takes well under a minute, and a
-# job is billed in whole minutes
+# perltidy and Perl::Critic in one job: each takes well under a minute, less
+# than starting a second runner
 
 on:
   pull_request:
