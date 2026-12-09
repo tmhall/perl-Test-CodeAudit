@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.026  2026-12-08
+    [Changed]
+      - Tighten the POD: list the arguments in the order a call is written,
+        move root and find_root under ROOT, and say each fact once (#137)
+
 0.025  2026-12-08
     [Added]
       - Add a LICENSE file with the full text of the Perl 5 license (#134)
