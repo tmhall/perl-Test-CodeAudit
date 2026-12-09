@@ -911,23 +911,23 @@ one holding a password, out of the log, name it:
 =head1 RELATIVE PATHS
 
 Relative paths in C<paths> and C<exclude_paths> resolve against the current
-directory, unless C<root> or C<find_root> says otherwise. Failing files are
-listed relative to the same directory.
+working directory.
 
-So run C<prove> from the top of the distribution, or, to run a test from
-anywhere, such as from inside F<xt/>, use either:
+To run a test from any directory, such as from inside F<xt/>, you can resolve
+them against the repository's root instead. Name the root yourself with
+C<root>, or have C<find_root> find it:
 
 =over 4
 
 =item root
 
-The directory to resolve against, absolute or relative to the current
-directory. Wins over C<find_root>.
+The root, absolute or relative to the current working directory. Wins over
+C<find_root>.
 
 =item find_root
 
-True to resolve against the root found above the calling file, as below;
-false for the current directory. Wins over C<-find_root>:
+True to find the root above the calling file, as below; false for the current
+working directory. Wins over C<-find_root>:
 
     use Test::CodeAudit -find_root => 1;    # every call in the process
 
