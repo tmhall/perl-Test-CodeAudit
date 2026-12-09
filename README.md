@@ -1,4 +1,4 @@
-# perl-Test-CodeAudit
+# Test::CodeAudit
 
 `Test::CodeAudit` runs grep-style code audits as ordinary tests. Each `code_audit_ok` call searches files and directories for a pattern and fails if any file matches, listing them all.
 
