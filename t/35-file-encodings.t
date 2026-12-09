@@ -15,6 +15,7 @@ use Test::CodeAudit;
 
 use lib "$FindBin::Bin/lib";
 use Local::Diag qw(files_listed_in_diag);
+use Local::Script qw(script_fails_in_dir);
 
 # Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting)
@@ -193,11 +194,12 @@ use Test::CodeAudit;
 code_audit_ok( root => '$temp_dir', paths => 'whitespace', pattern => qr/\\s/ );
 END_SCRIPT
 
-        # Test::Script wants path relative to cwd, forward slashes, as
-        # Path::Tiny writes it
-        my $script_path = $script->relative->stringify;
-
-        script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
+        script_fails_in_dir(
+            dir       => $temp_dir,
+            script    => $script,
+            exit      => 1,
+            test_name => "$test_name: fails",
+        );
         script_stderr_like( qr/^\#\s+1 of 2 .*:\n\#\s+whitespace\/nbsp\.txt:1\n(?!\#\s{4})/m,
             "$test_name: lists only the no-break space" );
     }

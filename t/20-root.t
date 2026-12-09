@@ -4,10 +4,14 @@ use warnings;
 use Test::More;
 
 use Carp qw(confess);
+use FindBin    ();
 use Path::Tiny ();
 use Test::Script;
 
 use Test::CodeAudit ();
+
+use lib "$FindBin::Bin/lib";
+use Local::Script qw(script_fails_in_dir);
 
 # Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting RegularExpressions::ProhibitComplexRegexes)
@@ -111,17 +115,23 @@ for ( 1 .. $calls ) {
 }
 END_SCRIPT
 
-    # Test::Script wants path relative to cwd, forward slashes, as Path::Tiny
-    # writes it
-    my $script_path = path_in_temp_dir($script)->relative->stringify;
-
     local $ENV{TEST_CODEAUDIT_FIND_ROOT} = $env_find_root || '';
 
     if ( defined $expected_root ) {
-        script_fails( $script_path, { exit => $calls }, "$test_name: finds the probe" );
+        script_fails_in_dir(
+            dir       => $temp_dir,
+            script    => path_in_temp_dir($script),
+            exit      => $calls,
+            test_name => "$test_name: finds the probe",
+        );
         script_stderr_like( qr/^\#\s+\Q$probe\E:1$/m, "$test_name: lists it relative to the root" );
     } else {
-        script_fails( $script_path, { exit => 255 }, "$test_name: dies" );
+        script_fails_in_dir(
+            dir       => $temp_dir,
+            script    => path_in_temp_dir($script),
+            exit      => 255,
+            test_name => "$test_name: dies",
+        );
         script_stderr_like( $expected_exception, "$test_name: says why" );
     }
 
