@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.027  2026-12-08
+    [Changed]
+      - Make the README's example match the SYNOPSIS (#139)
+
 0.026  2026-12-08
     [Changed]
       - Tighten the POD: list the arguments in the order a call is written,
