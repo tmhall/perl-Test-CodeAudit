@@ -795,7 +795,7 @@ matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>.
 =head3 name
 
 The test name. Defaults to C<code_audit_ok: > and the rule names. Without its
-C<name>, the second call in the L</SYNOPSIS> shows:
+C<name>, the second assertion in the L</SYNOPSIS> shows:
 
     ok 2 - code_audit_ok: Path::Tiny->tempdir or ->tempfile, File::Temp
 
@@ -925,7 +925,7 @@ or above the calling file with F<.git> or another version-control directory.
 Without one, it is the distribution, the nearest with a file such as
 F<Makefile.PL> or F<dist.ini>, and failing that, the parent of the F<t> or
 F<xt> directory the test is in. When the root it finds isn't the current
-working directory, the first call notes it:
+working directory, the first assertion notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
 
@@ -975,7 +975,7 @@ repository lacks.
 
 =back
 
-A file that can't be read makes the call die.
+A file that can't be read makes the assertion die.
 
 =head1 SEE ALSO
 
