@@ -60,6 +60,23 @@ jobs:
         with:
           perl-version: ${{ matrix.perl }}
 
+      # Git's bash on Windows puts Git's own Perl first in the PATH, so perl,
+      # cpanm and prove would run under it.  Each later bash step sources
+      # BASH_ENV, which puts this Perl back in front.
+      - name: Put this Perl ahead of Git's in bash
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $perl_bin = Split-Path (Get-Command perl).Source
+          $bash_env = "$env:RUNNER_TEMP/setup-perl.sh" -replace '\\', '/'
+          $lines = @(
+              "export PATH=`"`$(cygpath -u '$perl_bin'):`$PATH`""
+              'cpanm() { perl -S cpanm "$@"; }'
+              'prove() { perl -S prove "$@"; }'
+          )
+          [IO.File]::WriteAllText($bash_env, ($lines -join "`n") + "`n")
+          "BASH_ENV=$bash_env" >> $env:GITHUB_ENV
+
       # MakeMaker before 6.57 (Perl 5.8 to 5.12) doesn't write the MYMETA
       # cpanm reads a checkout's prerequisites from, and before 6.64 ignores
       # TEST_REQUIRES; upgrade it first
