@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.021  2026-12-08
+    [Internal]
+      - CI runs the Perl it sets up on Windows, not Git's own (#127)
+
 0.020  2026-12-08
     [Changed]
       - Name the copyright holder and year in the POD (#124)
