@@ -774,10 +774,23 @@ later.
 
 =head2 code_audit_ok
 
-    code_audit_ok(%arguments) or diag $explanation;
+    code_audit_ok(
+        name                => $test_name,
+        paths               => $path | \@paths,
+        exclude_paths       => \@paths,
+        skip_named          => \@names,
+        include_exts        => \@extensions,
+        exclude_exts        => \@extensions,
+        pattern             => qr/.../,
+        unless_line_matches => qr/.../,
+        unless_file_matches => qr/.../,
+        rules               => \@rules,
+        root                => $dir,
+        find_root           => $bool,
+    );
 
 Exported by default. Records one test result, and returns true if no file
-matched. Put the explanation in an C<or diag>, so it prints only on failure.
+matched. C<root> and C<find_root> are described under L</ROOT>.
 
 =head3 name
 
