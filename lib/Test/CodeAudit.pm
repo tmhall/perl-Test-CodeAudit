@@ -4,7 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.030';
+our $VERSION = '0.031';
 
 BEGIN {
     # Export assertion by default, like Test::More
@@ -668,7 +668,8 @@ sub _find_files {
 # Device and inode, so any spelling of a path that reaches the file matches,
 # whatever its case or Unicode normalization. Links followed. Real path if no
 # inode, as on Windows Perls that report 0: else all files would be one.
-# Callers pass only paths that exist.
+# Lowercased, since Windows' realpath keeps the case it was given and its
+# file names ignore case. Callers pass only paths that exist.
 sub _file_identity {
     my ($path) = @_;
 
@@ -678,7 +679,7 @@ sub _file_identity {
     my $file_identity
         = $inode
         ? "$device:$inode"
-        : $path->realpath;
+        : lc $path->realpath;
 
     return $file_identity;
 }

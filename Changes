@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.031  2026-12-09
+    [Fixed]
+      - Exclude a path spelled in another case on Windows Perls that report
+        no inodes (#148)
+
 0.030  2026-12-09
     [Internal]
       - Test every Perl, and Windows, on each push, and merge with
