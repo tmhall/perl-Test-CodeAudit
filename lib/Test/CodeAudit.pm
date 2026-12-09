@@ -749,40 +749,26 @@ Test::CodeAudit - Test that a pattern appears nowhere in your code
 
 =head1 DESCRIPTION
 
-Test::CodeAudit runs grep-style audits of a codebase from an ordinary test
-file. Each call to L</code_audit_ok> searches one or more files or
-directories, matches a pattern against each file's whole text, and records
-one test result: a pass when no file matches, or a failure listing every file
-that does, with the line of its first match.
+Test::CodeAudit runs grep-style audits from an ordinary test file. Each
+L</code_audit_ok> searches files for a pattern and records one result: a pass
+when no file matches, or a failure listing each file that does, with the line
+of its first match.
 
-Test::CodeAudit is for the rules that belong to one codebase, where a
-L<Perl::Critic> policy would take longer to write than the rule is worth.
-When a cleanup removes every use of a deprecated module, or moves every
-caller to a wrapper, an audit of a few lines keeps the old pattern from
-coming back. It needs only core modules and L<Path::Tiny>, and runs on Perl
-5.8.1 and later.
+Use it for rules that belong to one codebase, where a L<Perl::Critic> policy
+isn't worth writing. Once a cleanup removes a deprecated call, an audit keeps
+it from coming back.
 
-Because a pattern sees the whole file, one regex can express a ban. An
-L</unless_line_matches> pattern excuses a match on a line marked as allowed,
-such as one with an opt-out comment. An L</unless_file_matches> pattern adds
-the "has this but lacks that" checks, such as a script without C<use strict>,
-and opt-outs that cover the whole file.
+It doesn't parse Perl. A pattern matches in comments, POD and strings, and
+after C<__END__> or C<__DATA__>. Write the pattern to allow for that, or
+excuse the line with L</unless_line_matches>.
 
-The cost is that it doesn't parse Perl: a pattern matches in comments, POD
-and strings as readily as in code. Nor does the search stop at an C<__END__>
-or C<__DATA__> line, so a pattern also matches in a data section, and in POD
-after the marker. Write the pattern to allow for that, or excuse the line
-with L</unless_line_matches>. When a rule needs to understand the code, write
-a L<Perl::Critic> policy instead.
+In an application, put audits in F<t/>, so a broken rule fails the build. In
+a CPAN distribution, put them in F<xt/>: a failing audit shouldn't stop an
+install, and under C<make test> an audit of C<'.'> would also search
+F<blib/>.
 
-Where an audit belongs depends on who runs the tests. In an application or a
-company's codebase, put it in F<t/>, so a broken rule fails the build like
-any other test. In a distribution you ship to CPAN, put it with the author
-tests in F<xt/>, which C<make test> doesn't run, as you would
-L<Test::Perl::Critic> or L<Test::Pod> tests. There, an audit that fails in
-F<t/> would stop someone installing code that works, and under C<make test>
-the tree holds F<blib/>, so an audit of C<'.'> would search the built copies
-of your files too.
+It needs only core modules and L<Path::Tiny>, and runs on Perl 5.8.1 and
+later.
 
 =head1 FUNCTIONS
 
@@ -790,13 +776,8 @@ of your files too.
 
     code_audit_ok(%arguments) or diag $explanation;
 
-Exported by default. Like L<Test::More>'s C<ok>, it records one test result
-and returns true if no file matched, false otherwise. Put the explanation in
-an C<or diag> after the call, so it prints only on failure.
-
-The arguments fall into three groups: the test's name, which files to
-search, and what to look for. Two more, L</root> and L</find_root>, change
-what relative paths resolve against; most tests don't need them.
+Exported by default. Records one test result, and returns true if no file
+matched. Put the explanation in an C<or diag>, so it prints only on failure.
 
 =head3 The test name
 
@@ -804,14 +785,10 @@ what relative paths resolve against; most tests don't need them.
 
 =item name
 
-The test name. Defaults to C<code_audit_ok: > followed by the name of each
-rule, in rule order, separated by commas, so a passing run shows what was
-checked. Without its C<name>, the last call in the L</SYNOPSIS> would show:
+Defaults to C<code_audit_ok: > and the rule names. Without its C<name>, the
+second call in the L</SYNOPSIS> shows:
 
     ok 2 - code_audit_ok: Path::Tiny->tempdir or ->tempfile, File::Temp
-
-An unnamed rule is shown as its pattern (see L</OUTPUT>), which can make a
-long name; give C<name> to choose a shorter one.
 
 =back
 
@@ -821,414 +798,200 @@ long name; give C<name> to choose a shorter one.
 
 =item paths
 
-Required. A file or directory, or an array reference of them, to search:
-strings, or objects that stringify, such as L<Path::Tiny>. Directories are
-searched recursively. Relative paths resolve against the root, by default
-the current directory (see L</ROOT>). Several paths still give one test
-result.
+Required. A file or directory, or an array reference of them, as strings or
+objects that stringify, such as L<Path::Tiny>. Directories are searched
+recursively. Relative paths resolve against the L</ROOT>.
 
-The filters below, C<skip_named>, C<include_exts> and C<exclude_exts>,
-choose among the files found under a directory. A file or directory named in
-C<paths> itself is searched whatever they say, since you asked for it:
+A path named here is searched even if C<skip_named>, C<include_exts> or
+C<exclude_exts> would skip it:
 
     paths        => [ 'lib', 'bin', 'Makefile.PL' ],
     include_exts => [qw(pm pl)],
 
-Two things win over C<paths>: an C<exclude_paths> entry, and the calling
-file. The calling file, the test file that called C<code_audit_ok>, is never
-searched: it holds the audit's own patterns, names and explanations, so it
-would match itself. A wrapper that raises C<$Test::Builder::Level> by one
-makes it the wrapper's caller, as it does for the failure's file and line.
+The calling file is never searched, since it holds the audit's own patterns.
+It is the file that called C<code_audit_ok>, or a wrapper's caller if the
+wrapper raises C<$Test::Builder::Level>.
 
 =item exclude_paths
 
-An array reference of files or directories to skip, relative to the root or
-absolute. An excluded directory is not searched.
+An array reference of files or directories to skip, even if named in
+C<paths>. Each must exist, so a stale exclusion can't hide a file added
+later; for build output, use L</skip_named>.
 
-An entry excludes the file or directory it reaches, not a spelling of its
-path: files are compared by device and inode. So on a file system that
-ignores case or Unicode normalization, as on macOS, C<lib/legacy> excludes
-F<lib/Legacy>. A symbolic link reaches its target, so excluding a link
-excludes the target too, and excluding a file excludes every link to it and
-every hard link of it.
-
-Each path must exist. When an excluded file is removed, remove its exclusion
-too: otherwise a new file later added at the same path would be excluded
-without anyone deciding it should be. If the exclusion is needed again, add
-it back explicitly.
-
-That makes C<exclude_paths> the wrong tool for build output, such as
-F<blib> or F<Makefile>, which exist only after a build. Use L</skip_named>
-for that.
+An entry matches the file it reaches, not its spelling: a case-insensitive
+spelling on macOS, a symbolic link to it, or a hard link of it.
 
 =item skip_named
 
-An array reference of file and directory names, such as build output, to
-skip wherever they appear below a directory in C<paths>, at any depth:
+An array reference of names to skip at any depth below a directory in
+C<paths>, such as build output:
 
-    paths      => '.',
-    skip_named => [qw(blib _build .build local cover_db Makefile pm_to_blib MYMETA.json MYMETA.yml)],
+    skip_named => [qw(blib _build cover_db Makefile pm_to_blib MYMETA.json MYMETA.yml)],
 
-So in a repository holding several distributions, each one's F<blib> is
-skipped. Choose names that no source file or directory uses: C<local> skips
-F<lib/My/local> and a script F<bin/local> too.
+Whole names, compared exactly: no paths, wildcards or C<qr//>. A name need
+not exist. Choose names no source file uses: C<local> also skips
+F<lib/My/local>.
 
-Each entry is a whole name, compared exactly as written: no wildcards, no
-C<qr//>, and no C</> or C<\>, since it is a name, not a path. A name need not
-exist anywhere: build output comes and goes with each build, and a name
-can't silently cover a particular file the way a stale C<exclude_paths>
-entry can.
-
-Version-control directories, F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS>,
-are always skipped this way, without being listed, so an audit of the whole
-repository doesn't read F<.git>. So is a F<.git> file, as in worktrees and
-submodules.
+F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS> are skipped the same way
+without being listed.
 
 =item include_exts
 
-An array reference of extensions, with or without the leading dot. Only files
-with these extensions are searched.
+An array reference of extensions, with or without the dot. Only files with
+these are searched. C<''> means no extension, as for scripts:
 
-The empty string stands for no extension, so scripts such as F<bin/deploy>
-can be searched along with modules:
-
-    paths        => [ 'lib', 'bin' ],
     include_exts => [ qw(pm pl), '' ],
 
-A file's extension is what follows the last dot in its name, unless that dot
-is the first character: a dotfile such as F<.perltidyrc> has no extension.
+A dotfile such as F<.perltidyrc> has no extension.
 
 =item exclude_exts
 
-An array reference of extensions, as for C<include_exts>, the empty string
-included. Files with these extensions are skipped. With neither
-C<include_exts> nor C<exclude_exts>, every file is searched.
-
-Binary files are searched too. Leave them out by extension, here or with
-C<include_exts>:
+An array reference of extensions to skip, as for C<include_exts>. Binary
+files are searched unless skipped:
 
     exclude_exts => [qw(zip tar gz png)],
-
-A binary file that is searched is read as L</READING FILES> describes,
-usually as Latin-1, and fails the audit only if a pattern matches it.
 
 =back
 
 =head3 What to look for
 
-Give a C<pattern>, or C<rules> to check several patterns in one test. Each
-pattern is a compiled regular expression (C<qr//>), matched against each
-file's whole text, decoded to characters as L</READING FILES> describes.
-C</m> is added if missing, so C<^> and C<$> match at line boundaries; other
-modifiers are kept. The same goes for C<unless_line_matches> and
-C<unless_file_matches>.
+Give C<pattern>, C<rules>, or both. Each pattern is a C<qr//>, matched
+against a file's whole text, decoded as L</READING FILES> describes. C</m> is
+added, so C<^> and C<$> match at line boundaries.
 
 =over 4
 
 =item pattern
 
-The pattern a file must not match. With C<unless_line_matches> and
-C<unless_file_matches>, it makes one rule. Given along with C<rules>, that
-rule is checked first.
+The pattern no file may match. Checked before C<rules>.
 
 =item unless_line_matches
 
-A C<qr//> that excuses a match on a marked line: a match doesn't count when
-the line it starts on also matches C<unless_line_matches>. A file breaks the
-rule only when C<pattern> matches somewhere else. Use it for "ban this,
-except on lines marked as allowed":
+Excuses a match whose first line also matches this. Unmarked matches still
+fail:
 
-    code_audit_ok(
-        name                => 'log through My::Log, not print STDERR',
-        paths               => 'lib',
-        pattern             => qr/\bprint\s+STDERR\b/,
-        unless_line_matches => qr/# audit-ok/,
-    );
+    pattern             => qr/\bprint\s+STDERR\b/,
+    unless_line_matches => qr/# audit-ok/,
 
-Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
-C<print STDERR> in the same file still fails it. A match may run on past the
-line it starts on, as C<pattern> allows, but only its first line is checked,
-so a match that starts on a marked line can't hide one that starts on a later
-line.
-
-C<unless_line_matches> is combined with C<pattern> into one regular
-expression, which has two consequences:
+It is combined with C<pattern> into one regex, so:
 
 =over 4
 
 =item *
 
-C<unless_line_matches> is matched from the start of the line, and nothing
-stops it there: C<\s>, C<\n> or C</s> can carry it onto the next line, so a
-mark there would excuse this line. Keep it to the line, with C<[ \t]> in
-place of C<\s>.
+C<\s>, C<\n> or C</s> can carry it onto the next line. Use C<[ \t]> for
+C<\s>.
 
 =item *
 
-If C<unless_line_matches> has capturing groups, a numbered backreference in
-C<pattern>, such as C<\1>, refers to the wrong group. Use a relative one,
-such as C<\g{-1}>, or a named one.
+Its capturing groups shift numbered backreferences in C<pattern>. Use
+C<\g{-1}> or named groups.
 
 =back
 
 =item unless_file_matches
 
-A C<qr//> that excuses a whole file: a file breaks the rule only when
-C<pattern> matches it and C<unless_file_matches> does not. Use it for "has
-this but lacks that":
+Excuses a file that matches this. For "has this but lacks that":
 
-    code_audit_ok(
-        name                => 'files that croak load Carp',
-        paths               => 'lib',
-        pattern             => qr/\b(?:croak|confess)\b/,
-        unless_file_matches => qr/^use Carp\b/,
-    );
+    pattern             => qr/\b(?:croak|confess)\b/,
+    unless_file_matches => qr/^use Carp\b/,
 
-and for an opt-out comment that covers the file, where
-L</unless_line_matches> would mark each line:
-
-    code_audit_ok(
-        name                => 'store data with Sereal, not Storable',
-        paths               => 'lib',
-        pattern             => qr/\bStorable\b/,
-        unless_file_matches => qr/# audit-ok: Storable/,
-    );
+or for an opt-out comment that covers the file.
 
 =item rules
 
-An array reference of rules, for a policy that can be broken several ways.
-Each rule is a hash reference with a C<pattern>, its own optional
-C<unless_line_matches> and C<unless_file_matches>, and an optional C<name>
-to show in the output. A file fails if it breaks any rule, and the output
-names the rules each file broke (see L</OUTPUT>).
+An array reference of rules for one policy broken several ways, as in the
+L</SYNOPSIS>. Each is a hash reference with a C<pattern>, and optionally
+C<unless_line_matches>, C<unless_file_matches> and a C<name>. A file fails
+if it breaks any rule.
 
 =back
 
-C<unless_line_matches> and C<unless_file_matches> given beside C<pattern>
-apply to it alone, so they need a C<pattern>; a rule in C<rules> takes its
-own.
+At the top level, C<unless_line_matches> and C<unless_file_matches> apply to
+C<pattern>, and need it.
 
 =head3 Argument mistakes
 
 A mistake in the arguments is a bug in the test file, so the call dies
-(C<confess>) instead of failing, before anything is searched. The mistakes
-are:
-
-=over 4
-
-=item *
-
-an unrecognized argument, or a rule with an unrecognized key
-
-=item *
-
-a C<root> that is not a directory, or a root that C<find_root> cannot find
-
-=item *
-
-a C<paths> that is missing or an empty list, or a path in it that does not
-exist
-
-=item *
-
-an C<exclude_paths> entry that does not exist
-
-=item *
-
-a C<skip_named> entry that is a path or a pattern
-
-=item *
-
-neither C<pattern> nor C<rules>
-
-=item *
-
-a pattern, C<unless_line_matches> or C<unless_file_matches> that is not a
-C<qr//>
-
-=item *
-
-C<unless_line_matches> or C<unless_file_matches> without C<pattern>
-
-=back
+(C<confess>) before searching: an unknown argument or rule key, a missing or
+empty C<paths>, a path or C<exclude_paths> entry that doesn't exist, a
+C<skip_named> entry that is a path or pattern, no C<pattern> or C<rules>, a
+pattern that isn't a C<qr//>, C<unless_*> without C<pattern>, or a C<root>
+that isn't a directory or can't be found.
 
 =head1 ROOT
 
-Relative paths in C<paths> and C<exclude_paths> resolve against the root,
-and listed files are shown relative to it. By default the root is the
-current directory, as for most tools, so run C<prove> from the top of your
-distribution. That is all most tests need.
+Relative paths resolve against the root, and files are listed relative to
+it. By default it is the current directory, so run C<prove> from the top of
+the distribution.
 
-The C<root> and C<find_root> arguments are a convenience on top of that, for
-a test that should resolve its relative paths the same way however and
-wherever it is run, such as from inside F<xt/> or from an editor:
+To run a test from anywhere, such as from inside F<xt/>, use either:
 
 =over 4
 
 =item root
 
-The directory to resolve against: an absolute path, or one relative to the
-current directory.
+A directory, absolute or relative to the current directory. Wins over
+C<find_root>.
 
 =item find_root
 
-True to find the root above the calling file (see L</paths>), as below.
-False to resolve against the current directory even when C<-find_root> or
-C<TEST_CODEAUDIT_FIND_ROOT> would turn finding on.
+True to find the root above the calling file; false for the current
+directory. Wins over C<-find_root>:
+
+    use Test::CodeAudit -find_root => 1;    # every call in the process
+
+which wins over the C<TEST_CODEAUDIT_FIND_ROOT> environment variable. Every
+C<use> line with C<-find_root> must agree, or the later one dies.
 
 =back
 
-The root is the first of these that applies:
-
-=over 4
-
-=item 1.
-
-The C<root> argument.
-
-=item 2.
-
-When finding is on, the root found above the calling file.
-
-=item 3.
-
-The current directory.
-
-=back
-
-Run from the top of the distribution, finding usually finds the current
-directory, so it changes nothing there. Finding is on when the first of
-these that is set is true:
-
-=over 4
-
-=item 1.
-
-The C<find_root> argument.
-
-=item 2.
-
-C<-find_root> on a C<use> line, for every call in the process, whichever
-package it is in:
-
-    use Test::CodeAudit -find_root => 1;
-
-So a suite's own test module can turn it on for every test that loads it:
-
-    package My::Test;
-
-    use Test::CodeAudit -find_root => 1;
-
-Every C<use> line that gives C<-find_root> must agree, as true or false. One
-that differs from an earlier one dies, naming where the earlier one is.
-
-=item 3.
-
-The C<TEST_CODEAUDIT_FIND_ROOT> environment variable, for a whole test run.
-
-=back
-
-The root found is the first of these:
-
-=over 4
-
-=item 1.
-
-A root marker. The markers, in priority order, are F<.git>, F<.hg>, F<.bzr>,
-F<Makefile.PL>, F<Build.PL>, F<dist.ini>, F<cpanfile> and F<MANIFEST>. For
-each in turn, the nearest directory at or above the calling file that has it
-is the root. The first marker found wins, so the nearest F<.git> (a
-directory, or a file in worktrees and submodules) beats a nearer build file,
-and F<Makefile.PL> beats a nearer F<dist.ini>. F<.svn> and F<CVS> are not
-markers, because they can appear in every directory of a checkout.
-
-=item 2.
-
-The parent of the outermost F<t>, F<xt> or F<qa> directory on the calling
-file's path.
-
-=back
-
-If none is found, the call dies. When the root found is not the current
-directory, the first call that finds it says so in a note, which C<prove -v>
-shows:
+To find the root, it tries each marker in turn: F<.git> (a directory or
+file), F<.hg>, F<.bzr>, F<Makefile.PL>, F<Build.PL>, F<dist.ini>,
+F<cpanfile>, F<MANIFEST>. The nearest directory at or above the calling file
+that has the marker is the root, so a F<.git> beats a nearer F<Makefile.PL>.
+Failing that, it is the parent of the outermost F<t>, F<xt> or F<qa> on the
+calling file's path. Failing that, the call dies. When the root found isn't
+the current directory, the first call notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
 
-A path that does not exist makes the call die, naming the root and how it
-was chosen:
-
-    path 'lib' does not exist under /home/me/My-Dist/xt, the current directory
-
 =head1 READING FILES
 
-Each file is decoded to characters before it is matched, so a pattern sees
-characters, not bytes. The encoding is the first of these that applies:
-
-=over 4
-
-=item 1.
-
-A byte-order mark (BOM) at the start of the file: the encoding it names,
-UTF-8, UTF-16 or UTF-32, big- or little-endian.
-
-=item 2.
-
-With no BOM, UTF-8, if the file is valid UTF-8. Plain ASCII files are, and
-behave as they would if read as bytes.
-
-=item 3.
-
-Otherwise Latin-1, one character per byte. This never fails, and ASCII
-patterns still match.
-
-=back
-
-Nothing else changes. A BOM stays in the text as the character
-C<\x{FEFF}>, and line endings are kept as they are, so audits can ban a BOM
-with C<qr/\A\x{FEFF}/> or CRLF line endings with C<qr/\r\n/>.
-
-Some consequences:
+Files are decoded before matching: by their byte-order mark (UTF-8, UTF-16 or
+UTF-32), else as UTF-8 if valid, else as Latin-1. Nothing else changes: a BOM
+stays as C<\x{FEFF}>, and CRLF line endings stay. So:
 
 =over 4
 
 =item *
 
-A pattern with non-ASCII characters in it belongs under C<use utf8>, so that
-a curly quote typed in a C<qr//> is the one character it looks like. Without
-C<use utf8>, the pattern holds the bytes of the quote's UTF-8 encoding, each
-read as a character, and matches something else. Escapes such as
-C<qr/\x{2019}/> work either way.
+Put a pattern with non-ASCII characters under C<use utf8>, or use escapes
+such as C<\x{2019}>.
 
 =item *
 
-C<$> doesn't match before the C<\r> of a CRLF line ending. Use C<\r?$> to
-match the end of a line with either ending.
+C<$> doesn't match before C<\r>. Use C<\r?$>.
 
 =item *
 
-A pattern anchored at the start of the file sees a BOM as C<\x{FEFF}>. Allow
-one with C<\A\x{FEFF}?>.
+Allow a BOM with C<\A\x{FEFF}?>, or ban one with C<qr/\A\x{FEFF}/>.
 
 =item *
 
-UTF-16 and UTF-32 without a BOM are not recognized. Such a file is read by
-step 2 or 3, one character per byte, so a NUL sits between the letters of
-ASCII text, and a pattern won't match it.
+UTF-16 or UTF-32 without a BOM isn't recognized.
 
 =item *
 
-On Windows, git's C<core.autocrlf> setting can give a checkout CRLF line
-endings that the repository doesn't have, so an audit that bans CRLF can
-fail there and pass elsewhere.
+On Windows, git's C<core.autocrlf> can give a checkout CRLF endings the
+repository lacks.
 
 =back
 
 =head1 OUTPUT
 
-A passing call prints only C<ok N - name>. A failing call lists each
-matching file relative to the root, with the line of its first match, as
-C<file:line>, followed by your C<or diag>:
+A failure lists each matching file relative to the root, with the line its
+first match starts on, then your C<or diag>:
 
     not ok 1 - Always use safe_fork() over fork()
     #   Failed test 'Always use safe_fork() over fork()'
@@ -1238,63 +1001,41 @@ C<file:line>, followed by your C<or diag>:
     #     lib/Worker/Pool.pm:48
     # Use safe_fork(); add "# safe_fork exception" if you truly need fork().
 
-With more than one rule, a file has a line for each rule it broke, in rule
-order, giving the line of that rule's first match and the rule:
+With several rules, a file gets a line for each rule it broke:
 
     #   2 of 87 files in t match 1 or more of 2 rules:
     #     t/legacy.t:9: Path::Tiny->tempdir or ->tempfile
     #     t/legacy.t:3: File::Temp
     #     t/lib/Helper.pm:5: File::Temp
 
-A match is reported on the line it starts on, so a pattern that matches the
-whole file, such as C<qr/\A(?!.*use strict)/s>, is reported on line 1. A
-match excused by C<unless_line_matches> is skipped, so the line given is the
-first one that isn't excused.
-
-A rule is shown by its C<name>, or as its pattern when it has none, as in
-the first example. A pattern may hold something that should stay out of test
-logs, such as a password interpolated into a ban on hardcoding it. Give such
-a pattern a name by making it a rule:
+A rule without a C<name> is shown as its pattern. To keep a pattern, such as
+one holding a password, out of the log, name it:
 
     code_audit_ok(
         paths => 'lib',
         rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
     );
 
-With no test C<name>, the test is then named for the rule too.
-
-A file that cannot be read makes the call die, naming the file.
-
-The count of files searched leaves out the calling file. An audit with no
-files to search passes: the rule still holds, and will catch a file added
-later.
+A file that can't be read dies. The count leaves out the calling file. An
+audit with no files to search passes.
 
 =head1 SEE ALSO
-
-Modules that do part of the same job, and when to choose them instead:
 
 =over 4
 
 =item L<Perl::Critic::Policy::Modules::ProhibitEvilModules>
 
-Bans modules by name or pattern, and does it well: it parses the code, so it
-ignores comments, POD and strings. It bans only the loading of modules,
-though, so it covers one kind of audit. Choose it for that rule when you run
-L<Perl::Critic>, and write a L<Perl::Critic> policy for any other rule that
-needs to understand the code.
+Bans loading modules, and parses the code, so it skips comments, POD and
+strings. Prefer it for that rule.
 
 =item L<Test::Fixme>
 
-The closest in what it does, though it is made for finding C<FIXME> and
-C<TODO> markers. It searches files line by line for a pattern and lists every
-matching line. It records one test per file and sets the plan itself, so a
-test file holds only one search. It has no way to excuse a match.
+Searches line by line for C<FIXME> markers. One test per file, and no way to
+excuse a match.
 
 =item L<Test::File::Contents>
 
-C<file_contents_unlike> tests one named file against a pattern, with no
-search of a directory. Use it to check particular files, such as generated
-ones.
+C<file_contents_unlike> tests one named file.
 
 =back
 
