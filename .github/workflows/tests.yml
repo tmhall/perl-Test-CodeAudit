@@ -1,23 +1,20 @@
 name: tests
 
-# Each push to a pull request tests the oldest and latest Perls on Linux, and
-# the latest also runs the author tests and builds the distribution.  The
-# merge-when-green label adds the Perls in between, and the latest Perl on
-# Windows, on the same commit, and merge-when-green waits for them.
+# Each push to a pull request tests every stable Perl from MIN_PERL_VERSION on
+# Linux, and the latest on Windows.  The latest on Linux also runs the author
+# tests and builds the distribution.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    if: github.event.action != 'labeled' || github.event.label.name == 'merge-when-green'
     runs-on: ${{ matrix.os }}
 
-    # Billed by wall clock.  Tests mostly wait, so 4 beats 2 vCPUs.  Covers
+    # Tests mostly wait, so 4 at once beat the runner's 2 vCPUs.  Covers
     # prove and make disttest.
     env:
       HARNESS_OPTIONS: j4
@@ -27,28 +24,27 @@ jobs:
       run:
         shell: bash
 
-    # A push cancels the tests of the commit before it.  Each leg of a labeled
-    # run is in a group of its own, so nothing cancels it: merge-when-green
-    # would take a cancelled run on its commit for a failure.  Every group
-    # names the leg, or the legs of one run would cancel each other.
+    # A push cancels the tests of the commit before it.  Every group names
+    # the leg, or the legs of one run would cancel each other.
     concurrency:
-      group: ${{ github.event.action == 'labeled' && format('tests-{0}-{1}-{2}', github.run_id, matrix.os, matrix.perl) || format('tests-pr-{0}-{1}-{2}', github.event.pull_request.number, matrix.os, matrix.perl) }}
+      group: tests-pr-${{ github.event.pull_request.number }}-${{ matrix.os }}-${{ matrix.perl }}
       cancel-in-progress: true
 
     strategy:
       # Every Perl reports, so one failure doesn't hide another
       fail-fast: false
       matrix:
-        # On Linux, MIN_PERL_VERSION in Makefile.PL and the latest release,
-        # then every stable release in between on the label
+        # On Linux, MIN_PERL_VERSION in Makefile.PL, every stable release
+        # after it and the latest release
         os: [ubuntu-latest]
-        perl: ${{ fromJSON(github.event.action == 'labeled' && '["5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40", "5.42"]' || '["5.8", "latest"]') }}
+        perl: ["5.8", "5.10", "5.12", "5.14", "5.16", "5.18", "5.20", "5.22", "5.24", "5.26", "5.28", "5.30", "5.32", "5.34", "5.36", "5.38", "5.40", "5.42", "latest"]
 
-        # On the label, the latest on Windows, where files have no inodes.
-        # It runs only t: the author tests and the distribution are the same
-        # everywhere.  No macOS, billed at 10 times Linux: development
-        # happens on a Mac, so the tests run there anyway.
-        include: ${{ fromJSON(github.event.action == 'labeled' && '[{"os":"windows-latest","perl":"latest"}]' || '[]') }}
+        # The latest on Windows, where files have no inodes.  It runs only t:
+        # the author tests and the distribution are the same everywhere.  No
+        # macOS: development happens on a Mac, so the tests run there anyway.
+        include:
+          - os: windows-latest
+            perl: latest
     name: perl ${{ matrix.perl }} on ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -127,3 +123,19 @@ jobs:
       - name: Run the tests from the contents of the tarball
         if: matrix.perl == 'latest' && runner.os == 'Linux'
         run: make disttest
+
+  # The one check the branch rules on main require, so they needn't list every
+  # leg of the matrix
+  all-tests:
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every leg passed
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+              echo "::error::the tests did not all pass: $RESULT"
+              exit 1
+          fi
