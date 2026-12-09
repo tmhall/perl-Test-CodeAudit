@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.030  2026-12-09
+    [Internal]
+      - Test every Perl, and Windows, on each push, and merge with
+        GitHub's auto-merge in place of the merge-when-green label (#135)
+
 0.029  2026-12-09
     [Internal]
       - Name lint.yml in the pre-commit hook's comment (#145)
