@@ -754,21 +754,8 @@ L</code_audit_ok> searches files for a pattern and records one result: a pass
 when no file matches, or a failure listing each file that does, with the line
 of its first match.
 
-Use it for rules that belong to one codebase, where a L<Perl::Critic> policy
-isn't worth writing. Once a cleanup removes a deprecated call, an audit keeps
-it from coming back.
-
-It doesn't parse Perl. A pattern matches in comments, POD and strings, and
-after C<__END__> or C<__DATA__>. Write the pattern to allow for that, or
-excuse the line with L</unless_line_matches>.
-
-In an application, put audits in F<t/>, so a broken rule fails the build. In
-a CPAN distribution, put them in F<xt/>: a failing audit shouldn't stop an
-install, and under C<make test> an audit of C<'.'> would also search
-F<blib/>.
-
-It needs only core modules and L<Path::Tiny>, and runs on Perl 5.8.1 and
-later.
+It doesn't parse Perl: a pattern matches in comments, POD and strings, and
+after C<__END__> or C<__DATA__>.
 
 =head1 FUNCTIONS
 
@@ -812,15 +799,13 @@ C<exclude_exts> would skip it:
     paths        => [ 'lib', 'bin', 'Makefile.PL' ],
     include_exts => [qw(pm pl)],
 
-The calling file is never searched, since it holds the audit's own patterns.
-It is the file that called C<code_audit_ok>, or a wrapper's caller if the
-wrapper raises C<$Test::Builder::Level>.
+The calling file is never searched: the file that called C<code_audit_ok>,
+or a wrapper's caller if the wrapper raises C<$Test::Builder::Level>.
 
 =head3 exclude_paths
 
 An array reference of files or directories to skip, even if named in
-C<paths>. Each must exist, so a stale exclusion can't hide a file added
-later; for build output, use L</skip_named>.
+C<paths>. Each must exist; for build output, use L</skip_named>.
 
 An entry matches the file it reaches, not its spelling: a case-insensitive
 spelling on macOS, a symbolic link to it, or a hard link of it.
@@ -833,8 +818,7 @@ C<paths>, such as build output:
     skip_named => [qw(blib _build cover_db Makefile pm_to_blib MYMETA.json MYMETA.yml)],
 
 Whole names, compared exactly: no paths, wildcards or C<qr//>. A name need
-not exist. Choose names no source file uses: C<local> also skips
-F<lib/My/local>.
+not exist.
 
 F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS> are skipped the same way
 without being listed.
@@ -931,73 +915,28 @@ working directory, the first assertion notes it:
 
 =item root
 
-The directory to resolve against, to search a tree other than the
-repository, built from the test's location:
+The directory to resolve against, absolute or relative to the current
+working directory, such as a fixture tree:
 
-    root          => "$FindBin::Bin/fixtures/repo",
-    paths         => [ 'lib', 'bin' ],
-    exclude_paths => ['lib/Legacy'],
+    root  => "$FindBin::Bin/fixtures/repo",
+    paths => [ 'lib', 'bin' ],
 
-Absolute paths in C<paths> and C<exclude_paths> search the same files, but
-C<root> is given once, and failures list files relative to it.
+Failures list files relative to it.
 
 =back
 
 =head1 READING FILES
 
 Files are decoded before matching: by their byte-order mark (UTF-8, UTF-16 or
-UTF-32), else as UTF-8 if valid, else as Latin-1. Nothing else changes: a BOM
-stays as C<\x{FEFF}>, and CRLF line endings stay. So:
-
-=over 4
-
-=item *
-
-Put a pattern with non-ASCII characters under C<use utf8>, or use escapes
-such as C<\x{2019}>.
-
-=item *
-
-C<$> doesn't match before C<\r>. Use C<\r?$>.
-
-=item *
-
-Allow a BOM with C<\A\x{FEFF}?>, or ban one with C<qr/\A\x{FEFF}/>.
-
-=item *
-
-UTF-16 or UTF-32 without a BOM isn't recognized.
-
-=item *
-
-On Windows, git's C<core.autocrlf> can give a checkout CRLF endings the
-repository lacks.
-
-=back
-
-A file that can't be read makes the assertion die.
+UTF-32), else as UTF-8 if valid, else as Latin-1. A BOM stays as
+C<\x{FEFF}>, and CRLF line endings stay, so C<$> doesn't match before
+C<\r>. UTF-16 or UTF-32 without a BOM isn't recognized. A file that can't be
+read makes the assertion die.
 
 =head1 SEE ALSO
 
-=over 4
-
-=item L<Perl::Critic::Policy::Modules::ProhibitEvilModules>
-
-Bans loading modules, and parses the code, so it skips comments, POD and
-strings. Prefer it for that rule.
-
-=item L<Test::Fixme>
-
-Searches line by line for C<FIXME> markers. One test per file, and no way to
-excuse a match.
-
-=item L<Test::File::Contents>
-
-C<file_contents_unlike> tests one named file.
-
-=back
-
-L<Test::More>, L<Test::Builder>
+L<Perl::Critic::Policy::Modules::ProhibitEvilModules>, L<Test::Fixme>,
+L<Test::File::Contents>, L<Test::More>, L<Test::Builder>
 
 =head1 AUTHOR
 
