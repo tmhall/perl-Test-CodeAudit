@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.024  2026-12-08
+    [Internal]
+      - First release to CPAN (#117)
+
 0.023  2026-12-08
     [Internal]
       - Keep the test fixtures LF on checkout, so the tests pass where git
