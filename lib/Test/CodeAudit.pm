@@ -779,28 +779,19 @@ later.
 Exported by default. Records one test result, and returns true if no file
 matched. Put the explanation in an C<or diag>, so it prints only on failure.
 
-=head3 The test name
+=head3 name
 
-=over 4
-
-=item name
-
-Defaults to C<code_audit_ok: > and the rule names. Without its C<name>, the
-second call in the L</SYNOPSIS> shows:
+The test name. Defaults to C<code_audit_ok: > and the rule names. Without its
+C<name>, the second call in the L</SYNOPSIS> shows:
 
     ok 2 - code_audit_ok: Path::Tiny->tempdir or ->tempfile, File::Temp
 
-=back
-
-=head3 Which files to search
-
-=over 4
-
-=item paths
+=head3 paths
 
 Required. A file or directory, or an array reference of them, as strings or
 objects that stringify, such as L<Path::Tiny>. Directories are searched
-recursively. Relative paths resolve against the L</ROOT>.
+recursively. Relative paths resolve against the L</ROOT>. An audit with no
+files to search passes.
 
 A path named here is searched even if C<skip_named>, C<include_exts> or
 C<exclude_exts> would skip it:
@@ -812,7 +803,7 @@ The calling file is never searched, since it holds the audit's own patterns.
 It is the file that called C<code_audit_ok>, or a wrapper's caller if the
 wrapper raises C<$Test::Builder::Level>.
 
-=item exclude_paths
+=head3 exclude_paths
 
 An array reference of files or directories to skip, even if named in
 C<paths>. Each must exist, so a stale exclusion can't hide a file added
@@ -821,7 +812,7 @@ later; for build output, use L</skip_named>.
 An entry matches the file it reaches, not its spelling: a case-insensitive
 spelling on macOS, a symbolic link to it, or a hard link of it.
 
-=item skip_named
+=head3 skip_named
 
 An array reference of names to skip at any depth below a directory in
 C<paths>, such as build output:
@@ -835,7 +826,7 @@ F<lib/My/local>.
 F<.git>, F<.hg>, F<.bzr>, F<.svn> and F<CVS> are skipped the same way
 without being listed.
 
-=item include_exts
+=head3 include_exts
 
 An array reference of extensions, with or without the dot. Only files with
 these are searched. C<''> means no extension, as for scripts:
@@ -844,31 +835,24 @@ these are searched. C<''> means no extension, as for scripts:
 
 A dotfile such as F<.perltidyrc> has no extension.
 
-=item exclude_exts
+=head3 exclude_exts
 
 An array reference of extensions to skip, as for C<include_exts>. Binary
 files are searched unless skipped:
 
     exclude_exts => [qw(zip tar gz png)],
 
-=back
+=head3 pattern
 
-=head3 What to look for
+A C<qr//> that no file may match, matched against a file's whole text,
+decoded as L</READING FILES> describes. C</m> is added, so C<^> and C<$>
+match at line boundaries. Give C<pattern>, L</rules>, or both; C<pattern> is
+checked first.
 
-Give C<pattern>, C<rules>, or both. Each pattern is a C<qr//>, matched
-against a file's whole text, decoded as L</READING FILES> describes. C</m> is
-added, so C<^> and C<$> match at line boundaries.
+=head3 unless_line_matches
 
-=over 4
-
-=item pattern
-
-The pattern no file may match. Checked before C<rules>.
-
-=item unless_line_matches
-
-Excuses a match whose first line also matches this. Unmarked matches still
-fail:
+A C<qr//> that excuses a match of C<pattern> whose first line also matches
+it. Unmarked matches still fail:
 
     pattern             => qr/\bprint\s+STDERR\b/,
     unless_line_matches => qr/# audit-ok/,
@@ -889,26 +873,27 @@ C<\g{-1}> or named groups.
 
 =back
 
-=item unless_file_matches
+=head3 unless_file_matches
 
-Excuses a file that matches this. For "has this but lacks that":
+A C<qr//> that excuses a file it matches from C<pattern>. For "has this but
+lacks that":
 
     pattern             => qr/\b(?:croak|confess)\b/,
     unless_file_matches => qr/^use Carp\b/,
 
 or for an opt-out comment that covers the file.
 
-=item rules
+=head3 rules
 
 An array reference of rules for one policy broken several ways, as in the
 L</SYNOPSIS>. Each is a hash reference with a C<pattern>, and optionally
-C<unless_line_matches>, C<unless_file_matches> and a C<name>. A file fails
-if it breaks any rule.
+C<unless_line_matches>, C<unless_file_matches> and a C<name>, as above. A
+file fails if it breaks any rule.
 
-=back
+A rule without a C<name> is shown as its pattern. To keep a pattern, such as
+one holding a password, out of the log, name it:
 
-At the top level, C<unless_line_matches> and C<unless_file_matches> apply to
-C<pattern>, and need it.
+    rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
 
 =head1 ROOT
 
@@ -979,36 +964,7 @@ repository lacks.
 
 =back
 
-=head1 OUTPUT
-
-A failure lists each matching file relative to the root, with the line its
-first match starts on, then your C<or diag>:
-
-    not ok 1 - Always use safe_fork() over fork()
-    #   Failed test 'Always use safe_fork() over fork()'
-    #   at t/code-audit.t line 5.
-    #   2 of 143 files in lib, bin match (?^:^[^#]*\bfork\(\)):
-    #     bin/nightly.pl:12
-    #     lib/Worker/Pool.pm:48
-    # Use safe_fork(); add "# safe_fork exception" if you truly need fork().
-
-With several rules, a file gets a line for each rule it broke:
-
-    #   2 of 87 files in t match 1 or more of 2 rules:
-    #     t/legacy.t:9: Path::Tiny->tempdir or ->tempfile
-    #     t/legacy.t:3: File::Temp
-    #     t/lib/Helper.pm:5: File::Temp
-
-A rule without a C<name> is shown as its pattern. To keep a pattern, such as
-one holding a password, out of the log, name it:
-
-    code_audit_ok(
-        paths => 'lib',
-        rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
-    );
-
-A file that can't be read dies. The count leaves out the calling file. An
-audit with no files to search passes.
+A file that can't be read makes the call die.
 
 =head1 SEE ALSO
 
