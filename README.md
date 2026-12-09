@@ -10,9 +10,9 @@ use Test::CodeAudit;
 
 code_audit_ok(
     name                => 'Always use safe_fork() over fork()',
+    paths               => [ 'lib', 'bin' ],
     pattern             => qr/^[^#]*\bfork\(\)/,
     unless_line_matches => qr/# safe_fork exception/,
-    paths               => [ 'lib', 'bin' ],
 ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 ```
 
