@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.032  2026-12-09
+    [Changed]
+      - Head the README with the module's name, Test::CodeAudit (#152)
+
 0.031  2026-12-09
     [Fixed]
       - Exclude a path spelled in another case on Windows Perls that report
