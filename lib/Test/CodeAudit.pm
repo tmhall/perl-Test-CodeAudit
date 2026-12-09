@@ -728,10 +728,10 @@ Test::CodeAudit - Test that a pattern appears nowhere in your code
 
     code_audit_ok(
         name                => 'Always use safe_fork() over fork()',
-        pattern             => qr/^[^#]*\bfork\(\)/,
-        unless_line_matches => qr/# safe_fork exception/,
         paths               => [ 'lib', 'bin' ],
         exclude_paths       => [ 'lib/Legacy', 'lib/Process/Fork.pm' ],
+        pattern             => qr/^[^#]*\bfork\(\)/,
+        unless_line_matches => qr/# safe_fork exception/,
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 
     code_audit_ok(
@@ -940,9 +940,9 @@ except on lines marked as allowed":
 
     code_audit_ok(
         name                => 'log through My::Log, not print STDERR',
+        paths               => 'lib',
         pattern             => qr/\bprint\s+STDERR\b/,
         unless_line_matches => qr/# audit-ok/,
-        paths               => 'lib',
     );
 
 Here C<print STDERR $usage;    # audit-ok> passes, and every unmarked
@@ -979,9 +979,9 @@ this but lacks that":
 
     code_audit_ok(
         name                => 'files that croak load Carp',
+        paths               => 'lib',
         pattern             => qr/\b(?:croak|confess)\b/,
         unless_file_matches => qr/^use Carp\b/,
-        paths               => 'lib',
     );
 
 and for an opt-out comment that covers the file, where
@@ -989,9 +989,9 @@ L</unless_line_matches> would mark each line:
 
     code_audit_ok(
         name                => 'store data with Sereal, not Storable',
+        paths               => 'lib',
         pattern             => qr/\bStorable\b/,
         unless_file_matches => qr/# audit-ok: Storable/,
-        paths               => 'lib',
     );
 
 =item rules
@@ -1257,8 +1257,8 @@ logs, such as a password interpolated into a ban on hardcoding it. Give such
 a pattern a name by making it a rule:
 
     code_audit_ok(
-        rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
         paths => 'lib',
+        rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
     );
 
 With no test C<name>, the test is then named for the rule too.
