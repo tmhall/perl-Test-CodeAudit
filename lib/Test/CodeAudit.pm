@@ -4,7 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.027';
+our $VERSION = '0.028';
 
 BEGIN {
     # Export assertion by default, like Test::More
@@ -928,6 +928,10 @@ working directory, such as a fixture tree:
 Failures list files relative to it.
 
 =back
+
+To turn on C<find_root> for every call, put C<< -find_root => 1 >> on a
+C<use> line, which covers the whole process, or set the environment variable
+C<TEST_CODEAUDIT_FIND_ROOT> to 1 for a whole test run.
 
 =head1 READING FILES
 

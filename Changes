@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.028  2026-12-08
+    [Changed]
+      - Document turning on find_root with -find_root on the use line or
+        the TEST_CODEAUDIT_FIND_ROOT variable, again (#142)
+
 0.027  2026-12-08
     [Changed]
       - Make the README's example match the SYNOPSIS (#139)
