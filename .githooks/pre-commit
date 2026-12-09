@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # pre-commit hook: refuse a commit whose staged Perl files perltidy would
-# change or perlcritic reports, the same checks .github/workflows/perltidy.yml
-# and .github/workflows/perlcritic.yml run on pull requests.
+# change or perlcritic reports, the same checks .github/workflows/lint.yml
+# runs on pull requests.
 #
 # Install once per clone:  git config core.hooksPath .githooks
 # Skip once:               git commit --no-verify
