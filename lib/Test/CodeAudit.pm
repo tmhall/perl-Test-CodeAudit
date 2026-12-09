@@ -910,15 +910,6 @@ if it breaks any rule.
 At the top level, C<unless_line_matches> and C<unless_file_matches> apply to
 C<pattern>, and need it.
 
-=head3 Argument mistakes
-
-A mistake in the arguments is a bug in the test file, so the call dies
-(C<confess>) before searching: an unknown argument or rule key, a missing or
-empty C<paths>, a path or C<exclude_paths> entry that doesn't exist, a
-C<skip_named> entry that is a path or pattern, no C<pattern> or C<rules>, a
-pattern that isn't a C<qr//>, C<unless_*> without C<pattern>, or a C<root>
-that isn't a directory or can't be found.
-
 =head1 ROOT
 
 Relative paths resolve against the root, and files are listed relative to
@@ -942,7 +933,7 @@ directory. Wins over C<-find_root>:
     use Test::CodeAudit -find_root => 1;    # every call in the process
 
 which wins over the C<TEST_CODEAUDIT_FIND_ROOT> environment variable. Every
-C<use> line with C<-find_root> must agree, or the later one dies.
+C<use> line with C<-find_root> must agree.
 
 =back
 
