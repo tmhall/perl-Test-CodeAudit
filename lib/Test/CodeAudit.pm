@@ -726,6 +726,8 @@ Test::CodeAudit - Test that a pattern appears nowhere in your code
     use Test::More tests => 2;
     use Test::CodeAudit;
 
+    # Start child processes with safe_fork(), which wraps fork() in our
+    # boilerplate for starting a new process.
     code_audit_ok(
         name                => 'Always use safe_fork() over fork()',
         paths               => [ 'lib', 'bin' ],
