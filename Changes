@@ -6,8 +6,9 @@ Revision history for Test-CodeAudit
 
 0.026  2026-12-08
     [Changed]
-      - Tighten the POD: list the arguments in the order a call is written,
-        move root and find_root under ROOT, and say each fact once (#137)
+      - Cut the POD to about a third of its length: give each argument its
+        own heading, in the order a call is written, rename ROOT to
+        RELATIVE PATHS and drop OUTPUT (#137)
 
 0.025  2026-12-08
     [Added]
