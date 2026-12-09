@@ -4,8 +4,12 @@ use warnings;
 use Test::More tests => 3;
 
 use Carp qw(confess);
+use FindBin    ();
 use Path::Tiny ();
 use Test::Script;
+
+use lib "$FindBin::Bin/lib";
+use Local::Script qw(script_fails_in_dir);
 
 # Long literal messages, clearer without /x
 ## no critic (RegularExpressions::RequireExtendedFormatting)
@@ -64,11 +68,12 @@ use AuditHelper;
 $call( root => '$repo', pattern => qr/FORBIDDEN/, paths => $paths );
 END_SCRIPT
 
-    # Test::Script wants path relative to cwd, forward slashes, as Path::Tiny
-    # writes it
-    my $script_path = $repo->child('t/audit.t')->relative->stringify;
-
-    script_fails( $script_path, { exit => 1 }, "$test_name: fails" );
+    script_fails_in_dir(
+        dir       => $temp_dir,
+        script    => $repo->child('t/audit.t'),
+        exit      => 1,
+        test_name => "$test_name: fails",
+    );
     script_stderr_like(
         qr/^\#\s+1 of 2 files in [^\n]* match .*:\n\#\s+lib\/Bad\.pm:1\n(?!\#\s{4})/m,
         "$test_name: lists only lib/Bad.pm, and does not count the calling file"

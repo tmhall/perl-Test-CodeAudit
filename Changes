@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.022  2026-12-08
+    [Fixed]
+      - Run the script tests when the temp directory is on another drive
+        from the build directory, as on Windows CI (#129)
+
 0.021  2026-12-08
     [Internal]
       - CI runs the Perl it sets up on Windows, not Git's own (#127)

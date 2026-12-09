@@ -28,3 +28,4 @@ t/fixtures/repo/marked/spanning.pl
 xt/changes.t
 xt/self-audit.t
 t/lib/Local/Diag.pm
+t/lib/Local/Script.pm
