@@ -930,9 +930,8 @@ Failures list files relative to it.
 =back
 
 To turn on C<find_root> for every call, put C<< -find_root => 1 >> on a
-C<use> line, which covers the whole process, or set
-C<TEST_CODEAUDIT_FIND_ROOT=1> for a whole test run. The argument wins over
-the C<use> line, and the C<use> line over the variable.
+C<use> line, which covers the whole process, or set the environment variable
+C<TEST_CODEAUDIT_FIND_ROOT> to 1 for a whole test run.
 
 =head1 READING FILES
 
