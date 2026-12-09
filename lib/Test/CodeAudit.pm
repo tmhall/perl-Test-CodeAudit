@@ -794,24 +794,6 @@ Exported by default. Like L<Test::More>'s C<ok>, it records one test result
 and returns true if no file matched, false otherwise. Put the explanation in
 an C<or diag> after the call, so it prints only on failure.
 
-Audits in one test file usually search the same files. Keep the arguments
-they share in a hash and pass it to each call, so each audit shows only its
-own rule and records its own result:
-
-    my %perl_files = ( paths => [ 'lib', 'bin' ], include_exts => [ qw(pm pl), '' ] );
-
-    code_audit_ok(
-        %perl_files,
-        name    => 'no hard-coded /tmp paths',
-        pattern => qr{['"]/tmp/},
-    ) or diag 'Use File::Spec->tmpdir, so TMPDIR is honored.';
-
-    code_audit_ok(
-        %perl_files,
-        name    => 'log through My::Log, not print STDERR',
-        pattern => qr/\bprint\s+STDERR\b/,
-    ) or diag 'Use My::Log, so the message reaches the log.';
-
 The arguments fall into three groups: the test's name, which files to
 search, and what to look for. Two more, L</root> and L</find_root>, change
 what relative paths resolve against; most tests don't need them.
