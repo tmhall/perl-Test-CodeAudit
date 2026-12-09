@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.029  2026-12-09
+    [Internal]
+      - Name lint.yml in the pre-commit hook's comment (#145)
+
 0.028  2026-12-08
     [Changed]
       - Document turning on find_root with -find_root on the use line or
