@@ -736,8 +736,10 @@ Test::CodeAudit - Test that a pattern appears nowhere in your code
         unless_line_matches => qr/# safe_fork exception/,
     ) or diag 'Use safe_fork(); add "# safe_fork exception" if you truly need fork().';
 
+    # Make temporary directories with Test::TempDir::Tiny, which keeps them
+    # after a failed test, so you can see what went wrong.
     code_audit_ok(
-        name  => 'tests make their temp directories with temp_dir',
+        name  => 'tests make their temp directories with Test::TempDir::Tiny',
         paths => 't',
         rules => [
             {   name    => 'Path::Tiny->tempdir or ->tempfile',
@@ -747,7 +749,7 @@ Test::CodeAudit - Test that a pattern appears nowhere in your code
                 pattern => qr/\bFile::Temp\b/,
             },
         ],
-    ) or diag 'Use temp_dir() from our test library instead.';
+    ) or diag 'Use tempdir() from Test::TempDir::Tiny instead.';
 
 =head1 DESCRIPTION
 
