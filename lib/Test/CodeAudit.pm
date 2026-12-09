@@ -926,24 +926,16 @@ directory.
 
 =item find_root
 
-True to find the root above the calling file, as below; false for the current
-working directory. Wins over C<-find_root>:
-
-    use Test::CodeAudit -find_root => 1;    # every call in the process
-
-which wins over the C<TEST_CODEAUDIT_FIND_ROOT> environment variable. Every
-C<use> line with C<-find_root> must agree.
-
-=back
-
-The root found is the repository: the nearest directory at or above the
-calling file with F<.git> or another version-control directory. Without one,
-it is the distribution, the nearest with a file such as F<Makefile.PL> or
-F<dist.ini>, and failing that, the parent of the F<t> or F<xt> directory the
-test is in. When the root isn't the current working directory, the first
-call notes it:
+True to find the root above the calling file. The root found is the
+repository: the nearest directory at or above the calling file with F<.git>
+or another version-control directory. Without one, it is the distribution,
+the nearest with a file such as F<Makefile.PL> or F<dist.ini>, and failing
+that, the parent of the F<t> or F<xt> directory the test is in. When the root
+isn't the current working directory, the first call notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
+
+=back
 
 =head1 READING FILES
 
