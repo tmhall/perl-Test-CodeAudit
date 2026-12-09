@@ -2,6 +2,7 @@
 ^\.git/
 ^\.githooks/
 ^\.github/
+^\.gitattributes$
 ^\.gitignore$
 ^\.perlcriticrc$
 ^\.perltidyrc$
