@@ -921,8 +921,8 @@ C<root>, or have C<find_root> find it:
 
 =item root
 
-The root, absolute or relative to the current working directory. Wins over
-C<find_root>.
+The root for relative paths, absolute or relative to the current working
+directory.
 
 =item find_root
 
