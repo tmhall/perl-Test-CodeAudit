@@ -785,12 +785,12 @@ later.
         unless_line_matches => qr/.../,
         unless_file_matches => qr/.../,
         rules               => \@rules,
-        root                => $dir,
         find_root           => $bool,
+        root                => $dir,
     );
 
 Exported by default. Records one test result, and returns true if no file
-matched. C<root> and C<find_root> are described under L</RELATIVE PATHS>.
+matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>.
 
 =head3 name
 
@@ -913,27 +913,33 @@ one holding a password, out of the log, name it:
 Relative paths in C<paths> and C<exclude_paths> resolve against the current
 working directory.
 
-To run a test from any directory, such as from inside F<xt/>, you can resolve
-them against the repository's root instead. Name the root yourself with
-C<root>, or have C<find_root> find it:
+Two arguments resolve them elsewhere:
 
 =over 4
 
-=item root
-
-The root for relative paths, absolute or relative to the current working
-directory.
-
 =item find_root
 
-True to find the root above the calling file. The root found is the
-repository: the nearest directory at or above the calling file with F<.git>
-or another version-control directory. Without one, it is the distribution,
-the nearest with a file such as F<Makefile.PL> or F<dist.ini>, and failing
-that, the parent of the F<t> or F<xt> directory the test is in. When the root
-isn't the current working directory, the first call notes it:
+True to resolve against the repository's root, so a test runs from any
+directory, such as from inside F<xt/>. The root is the nearest directory at
+or above the calling file with F<.git> or another version-control directory.
+Without one, it is the distribution, the nearest with a file such as
+F<Makefile.PL> or F<dist.ini>, and failing that, the parent of the F<t> or
+F<xt> directory the test is in. When the root isn't the current working
+directory, the first call notes it:
 
     # code_audit_ok: relative paths resolve against /home/me/My-Dist, the root found from .git
+
+=item root
+
+The directory to resolve against, to search a tree other than the
+repository, built from the test's location:
+
+    root          => "$FindBin::Bin/fixtures/repo",
+    paths         => [ 'lib', 'bin' ],
+    exclude_paths => ['lib/Legacy'],
+
+Absolute paths in C<paths> and C<exclude_paths> search the same files, but
+C<root> is given once, and failures list files relative to it.
 
 =back
 
