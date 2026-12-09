@@ -28,6 +28,8 @@ Revision history for Test-CodeAudit
       - Cut the POD to about a third of its length: give each argument its
         own heading, in the order a call is written, rename ROOT to
         RELATIVE PATHS and drop OUTPUT (#137)
+    [Internal]
+      - First release to CPAN (#117)
 
 0.025  2026-12-08
     [Added]
@@ -35,7 +37,7 @@ Revision history for Test-CodeAudit
 
 0.024  2026-12-08
     [Internal]
-      - First release to CPAN (#117)
+      - Prepare the first release to CPAN (#117)
 
 0.023  2026-12-08
     [Internal]
