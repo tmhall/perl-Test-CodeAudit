@@ -59,7 +59,7 @@ sub _generate_code_audit_ok {    ## no critic (Subroutines::ProhibitUnusedPrivat
 
     # Checks needing no root die now, at the use line
     if ( defined $defaults{paths} ) {
-        _given_paths( $defaults{paths} );
+        _process_paths( $defaults{paths} );
     }
 
     _process_skip_named( $defaults{skip_named} );
@@ -130,8 +130,10 @@ sub code_audit_ok {
         calling_file => $calling_file,
     );
 
-    my @search_paths = _process_paths(
-        paths           => $paths,
+    my @given_paths = _process_paths($paths);
+
+    my @search_paths = _process_paths_with_root(
+        paths           => \@given_paths,
         root            => $root,
         root_found_from => $root_found_from,
     );
@@ -236,7 +238,7 @@ sub code_audit_ok {
             : '1 or more of ' . @rules . ' rules';
 
         my $files  = @files == 1 ? 'file' : 'files';
-        my $in     = join ', ', ref $paths eq 'ARRAY' ? @$paths : $paths;
+        my $in     = join ', ', @given_paths;
         my $header = sprintf '  %d of %d %s in %s match %s:', scalar @matches, scalar @files, $files, $in, $matching;
 
         $tb->diag( join "\n", $header, map {"    $_"} @listed );
@@ -380,9 +382,19 @@ sub _process_root {
     }
 }
 
+# Paths given, as a list: one path or an array of them, at least one
+sub _process_paths {
+    my ($paths) = @_;
+
+    my @given_paths = ref $paths eq 'ARRAY' ? @$paths : ($paths)
+        or confess 'paths must not be an empty list';
+
+    return @given_paths;
+}
+
 # Files and dirs to search, as real paths, relative to root or absolute.
 # Missing: bug in test file, so die, saying where it was looked for.
-sub _process_paths {
+sub _process_paths_with_root {
     my %args = @_;
 
     my $paths           = delete $args{paths};
@@ -391,11 +403,9 @@ sub _process_paths {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my @given = _given_paths($paths);
-
     my @search_paths;
 
-    for my $given (@given) {
+    for my $given (@$paths) {
         my $path = path($given)->absolute($root);
 
         if ( !$path->exists ) {
@@ -408,16 +418,6 @@ sub _process_paths {
     }
 
     return @search_paths;
-}
-
-# Paths given, as a list: one path or an array of them, at least one
-sub _given_paths {
-    my ($paths) = @_;
-
-    my @given_paths = ref $paths eq 'ARRAY' ? @$paths : ($paths)
-        or confess 'paths must not be an empty list';
-
-    return @given_paths;
 }
 
 # Paths to skip, as set of file identities, relative to root or absolute,
