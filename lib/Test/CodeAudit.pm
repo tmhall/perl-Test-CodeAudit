@@ -12,12 +12,14 @@ BEGIN {
     our @EXPORT = qw(
         code_audit_ok
     );
+
+    our @ISA = qw(Exporter::Tiny);    ## no critic (ClassHierarchies::ProhibitExplicitISA) parent not core before 5.10.1
 }
 
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
 use English qw(-no_match_vars);
-use Exporter 5.57 ();
+use Exporter::Tiny 1.000000 ();
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -34,41 +36,52 @@ BEGIN {
     }
 }
 
-my $FIND_ROOT;           # use Test::CodeAudit -find_root => [1/0]; for the whole process
-my $FIND_ROOT_SET_AT;    # Where: later use lines must agree
+# use Test::CodeAudit code_audit_ok => \%defaults: code_audit_ok with
+# defaults for the args saying what to search, under the call's own. Called
+# by Exporter::Tiny for each import; -as and the like are its own.
+sub _generate_code_audit_ok {    ## no critic (Subroutines::ProhibitUnusedPrivateSubroutines) called by Exporter::Tiny
+    my ( $class, $name, $import_args ) = @_;
 
-# Exporter's import, after taking out the options
-sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
-    my ( $class, @args ) = @_;
+    my %defaults = map { $_ => $import_args->{$_} } grep { !/\A-/ } keys %{ $import_args || {} };
 
-    my @imports;
-    my %options;
-    while (@args) {
-        my $arg = shift @args;
-        if ( $arg =~ /\A-/ ) {
-            confess "No value for import option $arg" if !@args;
-            $options{$arg} = shift @args;
-        } else {
-            push @imports, $arg;
-        }
+    return \&code_audit_ok if !%defaults;
+
+    my @search_args   = qw(root find_root paths exclude_paths skip_named include_exts exclude_exts);
+    my %is_search_arg = map { $_ => 1 } @search_args;
+
+    if ( my @unrecognized = grep { !$is_search_arg{$_} } sort keys %defaults ) {
+        confess "Unrecognized defaults for $name: @unrecognized; defaults are only for " . join ', ', @search_args;
     }
 
-    my $given_find_root = delete $options{-find_root};
-    confess 'Unrecognized import option: ' . join ', ', sort keys %options if %options;
-
-    if ( defined $given_find_root ) {
-        my ( undef, $file, $line ) = caller;
-
-        if ( !defined $FIND_ROOT ) {
-            $FIND_ROOT        = $given_find_root;
-            $FIND_ROOT_SET_AT = "$file line $line";
-        } elsif ( !!$given_find_root != !!$FIND_ROOT ) {
-            confess "-find_root => $given_find_root conflicts with -find_root => $FIND_ROOT at $FIND_ROOT_SET_AT";
-        }
+    # Checks needing no root die now, at the use line
+    if ( defined $defaults{paths} ) {
+        _given_paths( $defaults{paths} );
     }
 
-    @_ = ( $class, @imports );
-    goto &Exporter::import;
+    _process_skip_named( $defaults{skip_named} );
+    _process_exts( $defaults{include_exts} );
+    _process_exts( $defaults{exclude_exts} );
+
+    # goto: no frame of its own, so ok() reports, and the calling file is,
+    # the caller's
+    my $code_audit_ok_with_defaults = sub {
+        unshift @_, %defaults;
+        goto &code_audit_ok;
+    };
+
+    return $code_audit_ok_with_defaults;
+}
+
+# Exporter::Tiny takes an unknown tag, such as -find_root from before 0.033,
+# as an option for a subclass, and imports nothing: die instead
+sub _exporter_expand_tag {    ## no critic (Subroutines::ProhibitUnusedPrivateSubroutines) called by Exporter::Tiny
+    my ( $class, $name, @rest ) = @_;
+
+    if ( $name ne 'all' && $name ne 'default' ) {
+        confess "Unrecognized import tag: $name";
+    }
+
+    return $class->SUPER::_exporter_expand_tag( $name, @rest );
 }
 
 # Root markers, in priority order, and test dirs whose parent is root when
@@ -101,8 +114,8 @@ sub code_audit_ok {
     my $rules               = delete $args{rules};
     my $name                = delete $args{name};
 
-    confess 'paths is required'                               if !defined $paths;
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+    confess 'paths is required, in the call or the defaults given with the import' if !defined $paths;
+    confess "Unrecognized parameters: @{[ sort keys %args ]}"                      if keys %args;
 
     my $calling_file = _file_calling_code_audit_ok();
     my $find_root    = _process_find_root($given_find_root);
@@ -262,15 +275,14 @@ sub code_audit_ok {
     }
 }
 
-# find_root: argument, else -find_root on a use line, else
-# TEST_CODEAUDIT_FIND_ROOT
+# find_root: argument, or the import's default, else TEST_CODEAUDIT_FIND_ROOT
 sub _process_find_root {
     my ($given_find_root) = @_;
 
     my $find_root
-        = defined $given_find_root ? $given_find_root
-        : defined $FIND_ROOT       ? $FIND_ROOT
-        :                            $ENV{TEST_CODEAUDIT_FIND_ROOT};
+        = defined $given_find_root
+        ? $given_find_root
+        : $ENV{TEST_CODEAUDIT_FIND_ROOT};
 
     return $find_root ? 1 : 0;
 }
@@ -375,8 +387,7 @@ sub _process_paths {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my @given = ref $paths eq 'ARRAY' ? @$paths : ($paths)
-        or confess 'paths must not be an empty list';
+    my @given = _given_paths($paths);
 
     my @search_paths;
 
@@ -393,6 +404,16 @@ sub _process_paths {
     }
 
     return @search_paths;
+}
+
+# Paths given, as a list: one path or an array of them, at least one
+sub _given_paths {
+    my ($paths) = @_;
+
+    my @given_paths = ref $paths eq 'ARRAY' ? @$paths : ($paths)
+        or confess 'paths must not be an empty list';
+
+    return @given_paths;
 }
 
 # Paths to skip, as set of file identities, relative to root or absolute,
@@ -782,7 +803,8 @@ after C<__END__> or C<__DATA__>.
     );
 
 Exported by default. Records one test result, and returns true if no file
-matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>.
+matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>, and
+defaults given with the import under L</DEFAULTS>.
 
 =head3 name
 
@@ -793,7 +815,7 @@ C<name>, the second assertion in the L</SYNOPSIS> shows:
 
 =head3 paths
 
-Required. A file or directory, or an array reference of them, as strings or
+Required, in the call or as a default. A file or directory, or an array reference of them, as strings or
 objects that stringify, such as L<Path::Tiny>. Directories are searched
 recursively. Relative paths resolve as L</RELATIVE PATHS> describes. An
 audit with no files to search passes.
@@ -897,6 +919,45 @@ one holding a password, out of the log, name it:
 
     rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
 
+=head1 DEFAULTS
+
+A test file that searches the same files in every audit can give the
+arguments that say what to search once, when it imports C<code_audit_ok>:
+
+    use Test::CodeAudit code_audit_ok => { paths => [ 'lib', 'bin' ], find_root => 1 };
+
+    code_audit_ok( name => 'no Dumper', pattern => qr/\bDumper\b/ );
+    code_audit_ok( name => 'no TODO',   pattern => qr/\bTODO\b/, paths => 'lib' );
+
+Those arguments are C<root>, C<find_root>, C<paths>, C<exclude_paths>,
+C<skip_named>, C<include_exts> and C<exclude_exts>. The arguments that say
+what to look for, such as C<pattern>, are given with each call, so each audit
+shows what it checks.
+
+An argument given in the call replaces its default, and is never added to
+it: the second audit above searches only F<lib>, and
+C<exclude_paths =E<gt> []> in a call excludes nothing. Relative paths in a
+default resolve when the audit runs, as L</RELATIVE PATHS> describes. An
+unrecognized default, an empty C<paths> list or a path in C<skip_named> dies
+at the C<use> line.
+
+To search two sets of files, import C<code_audit_ok> twice under other names,
+with L<Exporter::Tiny>'s C<-as>:
+
+    use Test::CodeAudit
+        code_audit_ok => { -as => 'lib_audit_ok',   paths => [ 'lib', 'bin' ] },
+        code_audit_ok => { -as => 'tests_audit_ok', paths => [ 't', 'xt' ] };
+
+The defaults belong to the function imported with them, and reach no other.
+To share them between test files, import the function in a module of your
+own and export it from there. C<find_root> still finds the root above the
+test file that calls it:
+
+    package Local::Audit;
+    use Exporter 'import';
+    use Test::CodeAudit code_audit_ok => { paths => [ 'lib', 'bin' ], find_root => 1 };
+    our @EXPORT = ('code_audit_ok');
+
 =head1 RELATIVE PATHS
 
 Relative paths in C<paths> and C<exclude_paths> resolve against the current
@@ -930,8 +991,8 @@ Failures list files relative to it.
 
 =back
 
-To turn on C<find_root> for every call, put C<< -find_root => 1 >> on a
-C<use> line, which covers the whole process, or set the environment variable
+To turn on C<find_root> for every call, give it as a default, as
+L</DEFAULTS> describes, or set the environment variable
 C<TEST_CODEAUDIT_FIND_ROOT> to 1 for a whole test run.
 
 =head1 READING FILES
@@ -945,7 +1006,7 @@ read makes the assertion die.
 =head1 SEE ALSO
 
 L<Perl::Critic::Policy::Modules::ProhibitEvilModules>, L<Test::Fixme>,
-L<Test::File::Contents>, L<Test::More>, L<Test::Builder>
+L<Test::File::Contents>, L<Test::More>, L<Test::Builder>, L<Exporter::Tiny>
 
 =head1 AUTHOR
 

@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 3;
+use Test::More tests => 4;
 
 use Carp qw(confess);
 use FindBin    ();
@@ -44,14 +44,16 @@ END_HELPER
 
 # Lay out repo in temp dir's repo_dir, write script calling code_audit_ok
 # through call to ban FORBIDDEN in paths (Perl source), run it. Fails,
-# listing only lib/Bad.pm, of 2 files.
+# listing only lib/Bad.pm, of 2 files. import_args: the script's import of
+# Test::CodeAudit, as Perl source.
 sub code_audit_ok_skips_calling_file {
     my %args = @_;
 
-    my $test_name = delete $args{test_name} or confess 'test_name is required';
-    my $repo_dir  = delete $args{repo_dir}  or confess 'repo_dir is required';
-    my $call      = delete $args{call}      or confess 'call is required';
-    my $paths     = delete $args{paths}     or confess 'paths is required';
+    my $test_name   = delete $args{test_name} or confess 'test_name is required';
+    my $repo_dir    = delete $args{repo_dir}  or confess 'repo_dir is required';
+    my $call        = delete $args{call}      or confess 'call is required';
+    my $paths       = delete $args{paths}     or confess 'paths is required';
+    my $import_args = delete $args{import_args} || '';
 
     confess "Unrecognized parameters: @{[ keys %args ]}" if keys %args;
 
@@ -63,7 +65,7 @@ use strict;
 use warnings;
 use lib '${\ $repo->child('lib') }';
 use Test::More tests => 1;
-use Test::CodeAudit;
+use Test::CodeAudit $import_args;
 use AuditHelper;
 $call( root => '$repo', pattern => qr/FORBIDDEN/, paths => $paths );
 END_SCRIPT
@@ -101,6 +103,18 @@ subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level s
         repo_dir  => 'helper',
         call      => 'AuditHelper::audit',
         paths     => q{'.'},
+    );
+};
+
+subtest 'code_audit_ok(...) imported with defaults skips the file that called it' => sub {
+    plan tests => 2;
+
+    code_audit_ok_skips_calling_file(
+        test_name   => 'imported with defaults',
+        repo_dir    => 'defaults',
+        import_args => q{code_audit_ok => { -as => 'audit_ok', skip_named => ['blib'] }},
+        call        => 'audit_ok',
+        paths       => q{'.'},
     );
 };
 
