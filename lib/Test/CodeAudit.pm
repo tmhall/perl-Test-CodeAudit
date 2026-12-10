@@ -819,10 +819,10 @@ C<name>, the second assertion in the L</SYNOPSIS> shows:
 
 =head3 paths
 
-Required, in the call or as a default. A file or directory, or an array reference of them, as strings or
-objects that stringify, such as L<Path::Tiny>. Directories are searched
-recursively. Relative paths resolve as L</RELATIVE PATHS> describes. An
-audit with no files to search passes.
+Required, in the call or as a default. A file or directory, or an array
+reference of them, as strings or objects that stringify, such as
+L<Path::Tiny>. Directories are searched recursively. Relative paths resolve
+as L</RELATIVE PATHS> describes. An audit with no files to search passes.
 
 A path named here is searched even if C<skip_named>, C<include_exts> or
 C<exclude_exts> would skip it:
@@ -925,42 +925,27 @@ one holding a password, out of the log, name it:
 
 =head1 DEFAULTS
 
-A test file that searches the same files in every audit can give the
-arguments that say what to search once, when it imports C<code_audit_ok>:
+The arguments that say what to search can be given once, with the import:
 
     use Test::CodeAudit code_audit_ok => { paths => [ 'lib', 'bin' ], find_root => 1 };
 
     code_audit_ok( name => 'no Dumper', pattern => qr/\bDumper\b/ );
     code_audit_ok( name => 'no TODO',   pattern => qr/\bTODO\b/, paths => 'lib' );
 
-Those arguments are C<root>, C<find_root>, C<paths>, C<exclude_paths>,
-C<skip_named>, C<include_exts> and C<exclude_exts>. The arguments that say
-what to look for, such as C<pattern>, are given with each call, so each audit
-shows what it checks.
+They are C<root>, C<find_root>, C<paths>, C<exclude_paths>, C<skip_named>,
+C<include_exts> and C<exclude_exts>. A default acts as if given in the call,
+and an argument in the call replaces it: the second audit searches only
+F<lib>.
 
-An argument given in the call replaces its default, and is never added to
-it: the second audit above searches only F<lib>, and
-C<exclude_paths =E<gt> []> in a call excludes nothing. Relative paths in a
-default resolve when the audit runs, as L</RELATIVE PATHS> describes. An
-unrecognized default, an empty C<paths> list or a path in C<skip_named> dies
-at the C<use> line.
-
-To search two sets of files, import C<code_audit_ok> twice under other names,
-with L<Exporter::Tiny>'s C<-as>:
+L<Exporter::Tiny>'s C<-as> imports more than one configuration:
 
     use Test::CodeAudit
         code_audit_ok => { -as => 'lib_audit_ok',   paths => [ 'lib', 'bin' ] },
         code_audit_ok => { -as => 'tests_audit_ok', paths => [ 't', 'xt' ] };
 
-The defaults belong to the function imported with them, and reach no other.
-To share them between test files, import the function in a module of your
-own and export it from there. C<find_root> still finds the root above the
-test file that calls it:
-
-    package Local::Audit;
-    use Exporter 'import';
-    use Test::CodeAudit code_audit_ok => { paths => [ 'lib', 'bin' ], find_root => 1 };
-    our @EXPORT = ('code_audit_ok');
+To share defaults between test files, export the configured function from a
+module of your own. C<find_root> still searches above the test file that
+calls it.
 
 =head1 RELATIVE PATHS
 
