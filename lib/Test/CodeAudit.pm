@@ -4,7 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.035';
+our $VERSION = '0.036';
 
 BEGIN {
     ## no critic (Modules::ProhibitAutomaticExportation ClassHierarchies::ProhibitExplicitISA Variables::RequireLocalizedPunctuationVars)
