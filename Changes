@@ -1,5 +1,14 @@
 Revision history for Test-CodeAudit
 
+0.033  2026-12-09
+    [Incompatible]
+      - Remove the -find_root import option: give find_root as a default
+        with the import, code_audit_ok => { find_root => 1 } (#154)
+    [Added]
+      - Give code_audit_ok defaults for the arguments that say what to
+        search with its import, code_audit_ok => { paths => ... }, and
+        import it under other names with -as, through Exporter::Tiny (#154)
+
 0.032  2026-12-09
     [Changed]
       - Head the README with the module's name, Test::CodeAudit (#152)
