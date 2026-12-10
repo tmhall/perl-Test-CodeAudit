@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.035  2026-12-09
+    [Internal]
+      - Give the self-audit's test-file arguments as defaults with the
+        import, in place of a shared options hash (#157)
+
 0.034  2026-12-09
     [Fixed]
       - Accept Exporter::Tiny's -lexical tag, which the check for unknown
