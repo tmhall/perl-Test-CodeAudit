@@ -77,11 +77,14 @@ sub _generate_code_audit_ok {    ## no critic (Subroutines::ProhibitUnusedPrivat
 }
 
 # Exporter::Tiny takes an unknown tag, such as -find_root from before 0.033,
-# as an option for a subclass, and imports nothing: die instead
+# as an option for a subclass, and imports nothing: die instead. Its own
+# tags pass.
 sub _exporter_expand_tag {    ## no critic (Subroutines::ProhibitUnusedPrivateSubroutines) called by Exporter::Tiny
     my ( $class, $name, @rest ) = @_;
 
-    if ( $name ne 'all' && $name ne 'default' ) {
+    my %is_exporter_tiny_tag = map { $_ => 1 } qw(all default lexical);
+
+    if ( !$is_exporter_tiny_tag{$name} ) {
         confess "Unrecognized import tag: $name";
     }
 
