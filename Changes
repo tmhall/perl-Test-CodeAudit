@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.034  2026-12-09
+    [Fixed]
+      - Accept Exporter::Tiny's -lexical tag, which the check for unknown
+        import tags rejected (#156)
+
 0.033  2026-12-09
     [Incompatible]
       - Remove the -find_root import option: give find_root as a default
