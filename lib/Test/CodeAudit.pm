@@ -7,13 +7,17 @@ use warnings;
 our $VERSION = '0.032';
 
 BEGIN {
+    ## no critic (Modules::ProhibitAutomaticExportation ClassHierarchies::ProhibitExplicitISA Variables::RequireLocalizedPunctuationVars)
+
     # Export assertion by default, like Test::More
-    ## no critic (Modules::ProhibitAutomaticExportation)
     our @EXPORT = qw(
         code_audit_ok
     );
 
-    our @ISA = qw(Exporter::Tiny);    ## no critic (ClassHierarchies::ProhibitExplicitISA) parent not core before 5.10.1
+    # Global, and not use parent, which isn't core before 5.10.1
+    our @ISA = qw(
+        Exporter::Tiny
+    );
 }
 
 use Carp qw(confess);
