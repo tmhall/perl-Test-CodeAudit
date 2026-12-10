@@ -40,8 +40,9 @@ my $probe_count = 0;
 
 # Lay out tree, write script calling code_audit_ok with args, run it from
 # cwd (dir under temp dir; default the temp dir, which has no root marker).
-# module_use_options: script first loads a setup module importing with them,
-# as a suite's own test module would.
+# import_args: script's import of Test::CodeAudit, as Perl source.
+# helper_import_args: script instead imports code_audit_ok from a helper
+# module that imports it with them, as a suite's own test module would.
 # Pattern matches only probe files. expected_root (dir under temp dir): probe
 # in its lib/, audit fails listing it relative to root. expected_exception:
 # dies, message matches. expected_note: what the root was found from, noted
@@ -53,8 +54,8 @@ sub code_audit_ok_root {
     my $tree               = delete $args{tree} || [];
     my $script             = delete $args{script} or confess 'script is required';
     my $cwd                = delete $args{cwd}         || '.';
-    my $use_options        = delete $args{use_options} || '';
-    my $module_use_options = delete $args{module_use_options};
+    my $import_args        = delete $args{import_args} || '';
+    my $helper_import_args = delete $args{helper_import_args};
     my $args               = delete $args{args} or confess 'args is required';
     my $calls              = delete $args{calls} || 1;
     my $string_eval        = delete $args{string_eval};
@@ -82,31 +83,34 @@ sub code_audit_ok_root {
         $call = "eval q{ $call; 1 } or die \$@";
     }
 
-    # Setup module beside script, loaded before script's own use line
-    my $load_module = '';
+    my $import = "require Test::CodeAudit; Test::CodeAudit->import($import_args);";
 
-    if ( defined $module_use_options ) {
-        my $module_lib = path_in_temp_dir($script)->parent->child('lib');
+    # Helper module beside script, exporting code_audit_ok as it imported it
+    if ( defined $helper_import_args ) {
+        my $helper_lib = path_in_temp_dir($script)->parent->child('lib');
 
-        $module_lib->child('Local/Setup.pm')->touchpath->spew_raw(<<"END_MODULE");
-package Local::Setup;
-use Test::CodeAudit qw($module_use_options);
+        $helper_lib->child('Local/Helper.pm')->touchpath->spew_raw(<<"END_MODULE");
+package Local::Helper;
+use Test::CodeAudit $helper_import_args;
+require Exporter;
+our \@ISA    = qw(Exporter);
+our \@EXPORT = qw(code_audit_ok);
 1;
 END_MODULE
 
-        $load_module = "use lib '$module_lib'; require Local::Setup;";
+        $import = "use lib '$helper_lib'; require Local::Helper; Local::Helper->import;";
     }
 
     my $cwd_path = path_in_temp_dir($cwd);
 
     # die exits with \$!, which varies, so script prints exception, exits 255.
-    # BEGIN block is the use line, catching a bad option.
+    # BEGIN block is the use line.
     write_file_in_temp_dir( $script, <<"END_SCRIPT" );
 use strict;
 use warnings;
 use Test::More tests => $calls;
 BEGIN {
-    eval { $load_module require Test::CodeAudit; Test::CodeAudit->import(qw($use_options)); 1 }
+    eval { $import 1 }
         or do { print STDERR \$@; exit 255 };
 }
 chdir '$cwd_path' or die "cannot chdir: \$!";
@@ -192,6 +196,13 @@ subtest 'code_audit_ok(root => ?, ...)' => sub {
             tree          => [ 'git/.git/HEAD', 'other/lib/C.pm' ],
             script        => 'git/t/x.t',
             args          => "paths => 'lib', find_root => 1, root => '${\ path_in_temp_dir('other') }'",
+            expected_root => 'other',
+        },
+        {   test_name     => "the import's root beats find_root",
+            tree          => [ 'git/.git/HEAD', 'other/lib/C.pm' ],
+            script        => 'git/t/x.t',
+            import_args   => "code_audit_ok => { root => '${\ path_in_temp_dir('other') }' }",
+            args          => "paths => 'lib', find_root => 1",
             expected_root => 'other',
         },
     );
@@ -291,29 +302,21 @@ subtest 'code_audit_ok(find_root => 1, ...) without a root marker finds the pare
     code_audit_ok_root(%$_) for @cases;
 };
 
-subtest 'code_audit_ok(...) finds the root with -find_root => 1 or TEST_CODEAUDIT_FIND_ROOT, unless turned off' => sub {
+subtest 'code_audit_ok(...) finds the root with find_root => 1 from the import or TEST_CODEAUDIT_FIND_ROOT, unless turned off' =>
+    sub {
     my @cases = (
-        {   test_name     => '-find_root on the use line',
+        {   test_name     => 'find_root from the import',
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/x.t',
-            use_options   => '-find_root 1',
+            import_args   => 'code_audit_ok => { find_root => 1 }',
             args          => "paths => 'lib'",
             expected_root => 'git',
             expected_note => 'the root found from .git',
         },
-        {   test_name          => "-find_root on a setup module's use line covers the script loading it",
-            tree               => ['git/.git/HEAD'],
-            script             => 'git/t/x.t',
-            module_use_options => '-find_root 1',
-            args               => "paths => 'lib'",
-            expected_root      => 'git',
-            expected_note      => 'the root found from .git',
-        },
-        {   test_name          => 'use lines that agree, as true or false',
-            tree               => ['git/.git/HEAD'],
-            script             => 'git/t/x.t',
-            module_use_options => '-find_root yes',
-            use_options        => '-find_root 1',
+        {   test_name => 'find_root from the import, exported by a helper module, finds the root above the calling script',
+            tree      => ['git/.git/HEAD'],
+            script    => 'git/t/x.t',
+            helper_import_args => 'code_audit_ok => { find_root => 1 }',
             args               => "paths => 'lib'",
             expected_root      => 'git',
             expected_note      => 'the root found from .git',
@@ -326,17 +329,17 @@ subtest 'code_audit_ok(...) finds the root with -find_root => 1 or TEST_CODEAUDI
             expected_root                => 'git',
             expected_note                => 'the root found from .git',
         },
-        {   test_name     => 'find_root => 0 beats -find_root',
+        {   test_name     => "find_root => 0 beats the import's",
             tree          => ['git/.git/HEAD'],
             script        => 'git/t/x.t',
-            use_options   => '-find_root 1',
+            import_args   => 'code_audit_ok => { find_root => 1 }',
             args          => "paths => 'lib', find_root => 0",
             expected_root => '.',
         },
-        {   test_name                    => '-find_root => 0 beats TEST_CODEAUDIT_FIND_ROOT',
+        {   test_name                    => "the import's find_root => 0 beats TEST_CODEAUDIT_FIND_ROOT",
             tree                         => ['git/.git/HEAD'],
             script                       => 'git/t/x.t',
-            use_options                  => '-find_root 0',
+            import_args                  => 'code_audit_ok => { find_root => 0 }',
             args                         => "paths => 'lib'",
             ENV_TEST_CODEAUDIT_FIND_ROOT => 1,
             expected_root                => '.',
@@ -353,7 +356,7 @@ subtest 'code_audit_ok(...) finds the root with -find_root => 1 or TEST_CODEAUDI
     plan tests => 3 * @cases;
 
     code_audit_ok_root(%$_) for @cases;
-};
+    };
 
 subtest 'code_audit_ok(find_root => 1, ...) notes a root other than the current directory once' => sub {
     my @cases = (
@@ -380,9 +383,8 @@ subtest 'code_audit_ok(find_root => 1, ...) notes a root other than the current 
 };
 
 subtest 'code_audit_ok(...) dies, saying how the root was chosen' => sub {
-    my $nowhere      = path_in_temp_dir('nothing/here');
-    my $git          = path_in_temp_dir('git');
-    my $setup_module = path_in_temp_dir('git/t/lib/Local/Setup.pm');
+    my $nowhere = path_in_temp_dir('nothing/here');
+    my $git     = path_in_temp_dir('git');
 
     my @cases = (
         {   test_name          => 'find_root, and no root above the calling file',
@@ -411,25 +413,6 @@ subtest 'code_audit_ok(...) dies, saying how the root was chosen' => sub {
             script             => 'git/t/x.t',
             args               => "paths => 'nope', find_root => 1",
             expected_exception => qr/^path 'nope' does not exist under \Q$git\E, the root found from \.git at /m,
-        },
-        {   test_name          => 'use lines that disagree on -find_root',
-            script             => 'git/t/x.t',
-            module_use_options => '-find_root 1',
-            use_options        => '-find_root 0',
-            args               => "paths => 'lib'",
-            expected_exception => qr/^-find_root => 0 conflicts with -find_root => 1 at \Q$setup_module\E line 2 at /m,
-        },
-        {   test_name          => 'an unrecognized option on the use line',
-            script             => 'git/t/x.t',
-            use_options        => '-find_roots 1',
-            args               => "paths => 'lib'",
-            expected_exception => qr/^Unrecognized import option: -find_roots at /m,
-        },
-        {   test_name          => 'an option on the use line without a value',
-            script             => 'git/t/x.t',
-            use_options        => '-find_root',
-            args               => "paths => 'lib'",
-            expected_exception => qr/^No value for import option -find_root at /m,
         },
     );
 

@@ -4,20 +4,26 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.032';
+our $VERSION = '0.033';
 
 BEGIN {
+    ## no critic (Modules::ProhibitAutomaticExportation ClassHierarchies::ProhibitExplicitISA Variables::RequireLocalizedPunctuationVars)
+
     # Export assertion by default, like Test::More
-    ## no critic (Modules::ProhibitAutomaticExportation)
     our @EXPORT = qw(
         code_audit_ok
+    );
+
+    # Global, and not use parent, which isn't core before 5.10.1
+    our @ISA = qw(
+        Exporter::Tiny
     );
 }
 
 use Carp qw(confess);
 use Encode qw(decode FB_CROAK LEAVE_SRC);
 use English qw(-no_match_vars);
-use Exporter 5.57 ();
+use Exporter::Tiny 1.000000 ();
 use File::Find ();
 use Path::Tiny qw(path);
 use Test::Builder;
@@ -34,41 +40,52 @@ BEGIN {
     }
 }
 
-my $FIND_ROOT;           # use Test::CodeAudit -find_root => [1/0]; for the whole process
-my $FIND_ROOT_SET_AT;    # Where: later use lines must agree
+# use Test::CodeAudit code_audit_ok => \%defaults: code_audit_ok with
+# defaults for the args saying what to search, under the call's own. Called
+# by Exporter::Tiny for each import; -as and the like are its own.
+sub _generate_code_audit_ok {    ## no critic (Subroutines::ProhibitUnusedPrivateSubroutines) called by Exporter::Tiny
+    my ( $class, $name, $import_args ) = @_;
 
-# Exporter's import, after taking out the options
-sub import {    ## no critic (Subroutines::RequireArgUnpacking) @_ is rebuilt for goto
-    my ( $class, @args ) = @_;
+    my %defaults = map { $_ => $import_args->{$_} } grep { !/\A-/ } keys %{ $import_args || {} };
 
-    my @imports;
-    my %options;
-    while (@args) {
-        my $arg = shift @args;
-        if ( $arg =~ /\A-/ ) {
-            confess "No value for import option $arg" if !@args;
-            $options{$arg} = shift @args;
-        } else {
-            push @imports, $arg;
-        }
+    return \&code_audit_ok if !%defaults;
+
+    my @search_args   = qw(root find_root paths exclude_paths skip_named include_exts exclude_exts);
+    my %is_search_arg = map { $_ => 1 } @search_args;
+
+    if ( my @unrecognized = grep { !$is_search_arg{$_} } sort keys %defaults ) {
+        confess "Unrecognized defaults for $name: @unrecognized; defaults are only for " . join ', ', @search_args;
     }
 
-    my $given_find_root = delete $options{-find_root};
-    confess 'Unrecognized import option: ' . join ', ', sort keys %options if %options;
-
-    if ( defined $given_find_root ) {
-        my ( undef, $file, $line ) = caller;
-
-        if ( !defined $FIND_ROOT ) {
-            $FIND_ROOT        = $given_find_root;
-            $FIND_ROOT_SET_AT = "$file line $line";
-        } elsif ( !!$given_find_root != !!$FIND_ROOT ) {
-            confess "-find_root => $given_find_root conflicts with -find_root => $FIND_ROOT at $FIND_ROOT_SET_AT";
-        }
+    # Checks needing no root die now, at the use line
+    if ( defined $defaults{paths} ) {
+        _process_paths( $defaults{paths} );
     }
 
-    @_ = ( $class, @imports );
-    goto &Exporter::import;
+    _process_skip_named( $defaults{skip_named} );
+    _process_exts( $defaults{include_exts} );
+    _process_exts( $defaults{exclude_exts} );
+
+    # goto: no frame of its own, so ok() reports, and the calling file is,
+    # the caller's
+    my $code_audit_ok_with_defaults = sub {
+        unshift @_, %defaults;
+        goto &code_audit_ok;
+    };
+
+    return $code_audit_ok_with_defaults;
+}
+
+# Exporter::Tiny takes an unknown tag, such as -find_root from before 0.033,
+# as an option for a subclass, and imports nothing: die instead
+sub _exporter_expand_tag {    ## no critic (Subroutines::ProhibitUnusedPrivateSubroutines) called by Exporter::Tiny
+    my ( $class, $name, @rest ) = @_;
+
+    if ( $name ne 'all' && $name ne 'default' ) {
+        confess "Unrecognized import tag: $name";
+    }
+
+    return $class->SUPER::_exporter_expand_tag( $name, @rest );
 }
 
 # Root markers, in priority order, and test dirs whose parent is root when
@@ -101,8 +118,8 @@ sub code_audit_ok {
     my $rules               = delete $args{rules};
     my $name                = delete $args{name};
 
-    confess 'paths is required'                               if !defined $paths;
-    confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
+    confess 'paths is required, in the call or the defaults given with the import' if !defined $paths;
+    confess "Unrecognized parameters: @{[ sort keys %args ]}"                      if keys %args;
 
     my $calling_file = _file_calling_code_audit_ok();
     my $find_root    = _process_find_root($given_find_root);
@@ -113,8 +130,10 @@ sub code_audit_ok {
         calling_file => $calling_file,
     );
 
-    my @search_paths = _process_paths(
-        paths           => $paths,
+    my @given_paths = _process_paths($paths);
+
+    my @search_paths = _process_paths_with_root(
+        paths           => \@given_paths,
         root            => $root,
         root_found_from => $root_found_from,
     );
@@ -219,7 +238,7 @@ sub code_audit_ok {
             : '1 or more of ' . @rules . ' rules';
 
         my $files  = @files == 1 ? 'file' : 'files';
-        my $in     = join ', ', ref $paths eq 'ARRAY' ? @$paths : $paths;
+        my $in     = join ', ', @given_paths;
         my $header = sprintf '  %d of %d %s in %s match %s:', scalar @matches, scalar @files, $files, $in, $matching;
 
         $tb->diag( join "\n", $header, map {"    $_"} @listed );
@@ -262,15 +281,14 @@ sub code_audit_ok {
     }
 }
 
-# find_root: argument, else -find_root on a use line, else
-# TEST_CODEAUDIT_FIND_ROOT
+# find_root: argument, or the import's default, else TEST_CODEAUDIT_FIND_ROOT
 sub _process_find_root {
     my ($given_find_root) = @_;
 
     my $find_root
-        = defined $given_find_root ? $given_find_root
-        : defined $FIND_ROOT       ? $FIND_ROOT
-        :                            $ENV{TEST_CODEAUDIT_FIND_ROOT};
+        = defined $given_find_root
+        ? $given_find_root
+        : $ENV{TEST_CODEAUDIT_FIND_ROOT};
 
     return $find_root ? 1 : 0;
 }
@@ -364,9 +382,19 @@ sub _process_root {
     }
 }
 
+# Paths given, as a list: one path or an array of them, at least one
+sub _process_paths {
+    my ($paths) = @_;
+
+    my @given_paths = ref $paths eq 'ARRAY' ? @$paths : ($paths)
+        or confess 'paths must not be an empty list';
+
+    return @given_paths;
+}
+
 # Files and dirs to search, as real paths, relative to root or absolute.
 # Missing: bug in test file, so die, saying where it was looked for.
-sub _process_paths {
+sub _process_paths_with_root {
     my %args = @_;
 
     my $paths           = delete $args{paths};
@@ -375,12 +403,9 @@ sub _process_paths {
 
     confess "Unrecognized parameters: @{[ sort keys %args ]}" if keys %args;
 
-    my @given = ref $paths eq 'ARRAY' ? @$paths : ($paths)
-        or confess 'paths must not be an empty list';
-
     my @search_paths;
 
-    for my $given (@given) {
+    for my $given (@$paths) {
         my $path = path($given)->absolute($root);
 
         if ( !$path->exists ) {
@@ -782,7 +807,8 @@ after C<__END__> or C<__DATA__>.
     );
 
 Exported by default. Records one test result, and returns true if no file
-matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>.
+matched. C<find_root> and C<root> are described under L</RELATIVE PATHS>, and
+defaults given with the import under L</DEFAULTS>.
 
 =head3 name
 
@@ -793,10 +819,10 @@ C<name>, the second assertion in the L</SYNOPSIS> shows:
 
 =head3 paths
 
-Required. A file or directory, or an array reference of them, as strings or
-objects that stringify, such as L<Path::Tiny>. Directories are searched
-recursively. Relative paths resolve as L</RELATIVE PATHS> describes. An
-audit with no files to search passes.
+Required, in the call or as a default. A file or directory, or an array
+reference of them, as strings or objects that stringify, such as
+L<Path::Tiny>. Directories are searched recursively. Relative paths resolve
+as L</RELATIVE PATHS> describes. An audit with no files to search passes.
 
 A path named here is searched even if C<skip_named>, C<include_exts> or
 C<exclude_exts> would skip it:
@@ -897,6 +923,30 @@ one holding a password, out of the log, name it:
 
     rules => [ { name => 'no hardcoded password', pattern => qr/\Q$password\E/ } ],
 
+=head1 DEFAULTS
+
+The arguments that say what to search can be given once, with the import:
+
+    use Test::CodeAudit code_audit_ok => { paths => [ 'lib', 'bin' ], find_root => 1 };
+
+    code_audit_ok( name => 'no Dumper', pattern => qr/\bDumper\b/ );
+    code_audit_ok( name => 'no TODO',   pattern => qr/\bTODO\b/, paths => 'lib' );
+
+They are C<root>, C<find_root>, C<paths>, C<exclude_paths>, C<skip_named>,
+C<include_exts> and C<exclude_exts>. A default acts as if given in the call,
+and an argument in the call replaces it: the second audit searches only
+F<lib>.
+
+L<Exporter::Tiny>'s C<-as> imports more than one configuration:
+
+    use Test::CodeAudit
+        code_audit_ok => { -as => 'lib_audit_ok',   paths => [ 'lib', 'bin' ] },
+        code_audit_ok => { -as => 'tests_audit_ok', paths => [ 't', 'xt' ] };
+
+To share defaults between test files, export the configured function from a
+module of your own. C<find_root> still searches above the test file that
+calls it.
+
 =head1 RELATIVE PATHS
 
 Relative paths in C<paths> and C<exclude_paths> resolve against the current
@@ -930,8 +980,8 @@ Failures list files relative to it.
 
 =back
 
-To turn on C<find_root> for every call, put C<< -find_root => 1 >> on a
-C<use> line, which covers the whole process, or set the environment variable
+To turn on C<find_root> for every call, give it as a default, as
+L</DEFAULTS> describes, or set the environment variable
 C<TEST_CODEAUDIT_FIND_ROOT> to 1 for a whole test run.
 
 =head1 READING FILES
@@ -945,7 +995,7 @@ read makes the assertion die.
 =head1 SEE ALSO
 
 L<Perl::Critic::Policy::Modules::ProhibitEvilModules>, L<Test::Fixme>,
-L<Test::File::Contents>, L<Test::More>, L<Test::Builder>
+L<Test::File::Contents>, L<Test::More>, L<Test::Builder>, L<Exporter::Tiny>
 
 =head1 AUTHOR
 

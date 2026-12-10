@@ -1,13 +1,14 @@
 use strict;
 use warnings;
 
-use Test::More tests => 3;
+use Test::More tests => 4;
 
 use Carp qw(confess);
 use FindBin ();
 use Test::Builder::Tester;
 
 use Test::CodeAudit;
+use Test::CodeAudit code_audit_ok => { -as => 'lib_audit_ok', root => "$FindBin::Bin/fixtures/repo", paths => 'lib' };
 
 # Exact TAP code_audit_ok prints, and what it returns.
 
@@ -122,6 +123,17 @@ subtest 'code_audit_ok(...) through a helper that raises $Test::Builder::Level' 
     code_audit_ok_with_raised_level( @repo, name => 'through a helper', pattern => qr/\$DB::single/, paths => 'lib' );
     test_diag( "  1 of 4 files in lib match ${\ qr/\$DB::single/ }:", '    lib/Dirty.pm:3' );
     test_test('reports the line that called the helper');
+};
+
+subtest 'code_audit_ok(...) imported with defaults' => sub {
+    plan tests => 1;
+
+    # Failure reported at line calling it, as for the plain code_audit_ok
+    test_out('not ok 1 - imported with defaults');
+    test_fail(+1);
+    lib_audit_ok( name => 'imported with defaults', pattern => qr/\$DB::single/ );
+    test_diag( "  1 of 4 files in lib match ${\ qr/\$DB::single/ }:", '    lib/Dirty.pm:3' );
+    test_test('reports the line that called it');
 };
 
 # Custom tester, as a suite might write: raises $Test::Builder::Level, so
