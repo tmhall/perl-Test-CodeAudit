@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::Tester tests => 4;
+use Test::Tester tests => 5;
 
 use Carp qw(confess);
 use FindBin ();
@@ -209,3 +209,42 @@ subtest 'code_audit_ok => { ? } reaches only the function it was imported with' 
     my ($message) = split /\n/, $exception;
     like( $message, qr/\Apaths is required/, 'so needs paths' );
 };
+
+subtest 'code_audit_ok => { ? } imported with -lexical' => sub {
+    if ( my $skip_reason = skip_reason_for_lexical_subs() ) {
+        plan skip_all => $skip_reason;
+    }
+
+    plan tests => 3;
+
+    # Compiled only after the skip check, by string eval, so the lexical sub
+    # is in its scope
+    my $lexical_import = <<'END_CODE';
+use Test::CodeAudit -lexical, code_audit_ok => { %root, paths => 'lib' };
+
+my ( undef, $lexical_result ) = run_tests( sub { code_audit_ok( pattern => $file_temp ) } );
+
+$lexical_result;
+END_CODE
+
+    my $result = eval $lexical_import    ## no critic (BuiltinFunctions::ProhibitStringyEval) use line compiled only after the skip check
+        or die $@;
+
+    ok( !$result->{ok}, 'fails' );
+    is_deeply(
+        [ files_listed_in_diag( $result->{diag} ) ],
+        [ 'lib/Dirty.pm', 'lib/Legacy/Old.pm', 'lib/Notes.txt' ],
+        'lists the files searched'
+    );
+    ok( !defined &main::code_audit_ok, 'imports no package sub' );
+};
+
+# Why lexical imports can't be tested here, or undef if they can
+sub skip_reason_for_lexical_subs {
+    my $skip_reason
+        = $] < 5.037002                                 ? 'lexical subs are exported only on Perl 5.37.2 and later'
+        : !eval { Exporter::Tiny->VERSION('1.006'); 1 } ? 'Exporter::Tiny before 1.006 has no -lexical'
+        :                                                 undef;
+
+    return $skip_reason;
+}
