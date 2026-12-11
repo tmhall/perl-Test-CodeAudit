@@ -1,5 +1,9 @@
 Revision history for Test-CodeAudit
 
+0.040  2026-12-11
+    [Changed]
+      - Give the POD's sentence on unreadable files its own paragraph (#168)
+
 0.039  2026-12-11
     [Changed]
       - Trim the POD: say find_root finds the repository's root, else the
