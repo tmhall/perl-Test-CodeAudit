@@ -30,7 +30,8 @@ my $file_temp = qr/File::Temp/;
 #   lib/Legacy/Old.pm   excluded as lib/legacy, differing in case
 #   lib/cafe.pm         é as e plus an accent (NFD), excluded as one char (NFC)
 #
-# Where the other spelling doesn't exist, as on Linux, the case is skipped.
+# A case is skipped where its file can't be made, as an NFD name on some
+# Windows code pages, or where the other spelling doesn't exist, as on Linux.
 subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the file' => sub {
     my $cafe = "lib/caf\N{LATIN SMALL LETTER E WITH ACUTE}.pm";
 
@@ -57,11 +58,18 @@ subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the fil
         my $temp     = Path::Tiny->tempdir;
         my $temp_dir = $temp->realpath;
 
-        for my $path ( 'lib/Code.pm', $file ) {
-            $temp_dir->child($path)->touchpath->spew_raw("use File::Temp;\n");
-        }
+        my $are_files_made = eval {
+            for my $path ( 'lib/Code.pm', $file ) {
+                $temp_dir->child($path)->touchpath->spew_raw("use File::Temp;\n");
+            }
+            1;
+        };
 
     SKIP: {
+            if ( !$are_files_made ) {
+                skip "$test_name: the file system can't name the file", 2;
+            }
+
             if ( !$temp_dir->child($spelling)->exists ) {
                 skip "$test_name: the file system tells the spellings apart", 2;
             }
