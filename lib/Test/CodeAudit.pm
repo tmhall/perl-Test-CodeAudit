@@ -987,8 +987,9 @@ calls it.
 Files are decoded before matching: by their byte-order mark (UTF-8, UTF-16 or
 UTF-32), else as UTF-8 if valid, else as Latin-1. A BOM stays as
 C<\x{FEFF}>, and CRLF line endings stay, so C<$> doesn't match before
-C<\r>. UTF-16 or UTF-32 without a BOM isn't recognized. A file that can't be
-read makes the assertion die.
+C<\r>. UTF-16 or UTF-32 without a BOM isn't recognized.
+
+A file that can't be read makes the assertion die.
 
 =head1 SEE ALSO
 
