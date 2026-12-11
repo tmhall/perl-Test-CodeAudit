@@ -23,8 +23,8 @@ use Local::Diag qw(files_listed_in_diag);
 my $file_temp = qr/File::Temp/;
 
 # An exclusion spelled differently from the file it names still excludes it,
-# on a file system where both spellings reach the file, as on macOS. Laid
-# out in a temp dir, each file holding File::Temp:
+# on a file system where both spellings reach the file, as on macOS. Each case
+# lays out its own temp dir, each file holding File::Temp:
 #
 #   lib/Code.pm         searched
 #   lib/Legacy/Old.pm   excluded as lib/legacy, differing in case
@@ -32,36 +32,34 @@ my $file_temp = qr/File::Temp/;
 #
 # Where the other spelling doesn't exist, as on Linux, the case is skipped.
 subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the file' => sub {
-    my $temp     = Path::Tiny->tempdir;
-    my $temp_dir = $temp->realpath;
-
-    my $cafe     = "lib/caf\N{LATIN SMALL LETTER E WITH ACUTE}.pm";
-    my $nfd_cafe = encode_utf8( NFD($cafe) );
-    my $nfc_cafe = encode_utf8( NFC($cafe) );
-
-    for my $file ( 'lib/Code.pm', 'lib/Legacy/Old.pm', $nfd_cafe ) {
-        $temp_dir->child($file)->touchpath->spew_raw("use File::Temp;\n");
-    }
+    my $cafe = "lib/caf\N{LATIN SMALL LETTER E WITH ACUTE}.pm";
 
     my @cases = (
-        {   test_name     => 'differing in case',
-            spelling      => 'lib/legacy',
-            exclude_paths => [ 'lib/legacy', $nfd_cafe ],
+        {   test_name => 'differing in case',
+            file      => 'lib/Legacy/Old.pm',
+            spelling  => 'lib/legacy',
         },
-        {   test_name     => 'differing in Unicode normalization',
-            spelling      => $nfc_cafe,
-            exclude_paths => [ 'lib/Legacy', $nfc_cafe ],
+        {   test_name => 'differing in Unicode normalization',
+            file      => encode_utf8( NFD($cafe) ),
+            spelling  => encode_utf8( NFC($cafe) ),
         },
     );
 
     plan tests => 2 * @cases;
 
     for my $case (@cases) {
-        my $test_name     = delete $case->{test_name}     or confess 'test_name is required';
-        my $spelling      = delete $case->{spelling}      or confess 'spelling is required';
-        my $exclude_paths = delete $case->{exclude_paths} or confess 'exclude_paths is required';
+        my $test_name = delete $case->{test_name} or confess 'test_name is required';
+        my $file      = delete $case->{file}      or confess 'file is required';
+        my $spelling  = delete $case->{spelling}  or confess 'spelling is required';
 
         confess "Unrecognized keys: @{[ keys %$case ]}" if keys %$case;
+
+        my $temp     = Path::Tiny->tempdir;
+        my $temp_dir = $temp->realpath;
+
+        for my $path ( 'lib/Code.pm', $file ) {
+            $temp_dir->child($path)->touchpath->spew_raw("use File::Temp;\n");
+        }
 
     SKIP: {
             if ( !$temp_dir->child($spelling)->exists ) {
@@ -74,7 +72,7 @@ subtest 'code_audit_ok(exclude_paths => ?, ...) spelled differently from the fil
                         root          => $temp_dir,
                         pattern       => $file_temp,
                         paths         => 'lib',
-                        exclude_paths => $exclude_paths,
+                        exclude_paths => [$spelling],
                     );
                 }
             );
