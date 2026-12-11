@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.037  2026-12-11
+    [Internal]
+      - Pin the B::Keywords and PPI that Perl::Critic uses in the lint job, and
+        warn when the local ones differ (#162)
+
 0.036  2026-12-09
     [Changed]
       - Move the DEFAULTS section of the POD after RELATIVE PATHS (#160)
