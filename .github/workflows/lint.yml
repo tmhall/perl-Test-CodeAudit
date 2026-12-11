@@ -22,15 +22,15 @@ jobs:
       - uses: actions/checkout@v7
 
       # The versions are pinned in tools/tidy-check and tools/critic-check,
-      # since perltidy's output changes between releases, and new Perl::Critic
-      # releases add and change policies
+      # since perltidy's output changes between releases, and new releases of
+      # Perl::Critic, or of the B::Keywords and PPI it uses, change its results
       - name: Install Perl::Tidy and Perl::Critic
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cpanminus
           cpanm --notest --local-lib "$HOME/perl5" \
               "Perl::Tidy@$(tools/tidy-check --version)" \
-              "Perl::Critic@$(tools/critic-check --version)"
+              $(tools/critic-check --pins)
           echo "$HOME/perl5/bin" >> "$GITHUB_PATH"
           echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
 

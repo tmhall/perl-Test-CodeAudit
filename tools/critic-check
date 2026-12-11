@@ -7,6 +7,8 @@
 #   tools/critic-check --staged    the staged contents of staged Perl files
 #                                  (the pre-commit hook)
 #   tools/critic-check --version   the pinned Perl::Critic version
+#   tools/critic-check --pins      the pinned modules, as cpanm arguments
+#                                  (CI installs them)
 #
 # Perl files are *.pm, *.pl, *.t and *.PL. Fixtures under t/fixtures/ are
 # sample code for the tests and are not checked.
@@ -18,15 +20,25 @@
 # version and a different local version only warns
 PERLCRITIC_VERSION=1.156
 
+# Perl::Critic's results also depend on these: B::Keywords lists the Perl
+# globals some policies check, such as RequireLocalizedPunctuationVars (1.30
+# added @ISA), and PPI parses the code. CI installs them before Perl::Critic,
+# so its own requirements are already met; a different local version warns
+PINNED_MODULES=(B::Keywords@1.30 PPI@1.292)
+
 case ${1-} in
     --version)
         echo "$PERLCRITIC_VERSION"
         exit 0
         ;;
+    --pins)
+        echo "${PINNED_MODULES[@]}" "Perl::Critic@$PERLCRITIC_VERSION"
+        exit 0
+        ;;
     --staged) staged=1 ;;
     '') staged= ;;
     *)
-        echo "usage: tools/critic-check [--staged | --version]" >&2
+        echo "usage: tools/critic-check [--staged | --version | --pins]" >&2
         exit 2
         ;;
 esac
@@ -42,6 +54,14 @@ have=$(perlcritic --version)
 if [ "$have" != "$PERLCRITIC_VERSION" ]; then
     echo "critic-check: warning: perlcritic is $have, but CI uses $PERLCRITIC_VERSION; results may differ" >&2
 fi
+for pin in "${PINNED_MODULES[@]}"; do
+    module=${pin%@*}
+    want=${pin#*@}
+    have=$(perl -M"$module" -e "print \$$module::VERSION" 2>/dev/null)
+    if [ "$have" != "$want" ]; then
+        echo "critic-check: warning: $module is ${have:-missing}, but CI uses $want; results may differ" >&2
+    fi
+done
 
 pathspec=('*.pm' '*.pl' '*.t' '*.PL' ':(exclude)t/fixtures/')
 
