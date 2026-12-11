@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.038  2026-12-11
+    [Fixed]
+      - Skip the Unicode normalization test where a file can't be named in NFD,
+        as on some Windows code pages (#164)
+
 0.037  2026-12-11
     [Internal]
       - Pin the B::Keywords and PPI that Perl::Critic uses in the lint job, and
