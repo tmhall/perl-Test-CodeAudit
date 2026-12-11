@@ -82,10 +82,10 @@ perltidy -b -bext=/ lib/Test/CodeAudit.pm
 
 ## Perl::Critic
 
-Perl code must pass perlcritic with the repository's `.perlcriticrc`, on the same files as perltidy. New Perl::Critic releases add and change policies, so install the version CI uses, which `tools/critic-check --version` prints:
+Perl code must pass perlcritic with the repository's `.perlcriticrc`, on the same files as perltidy. New releases of Perl::Critic, or of the B::Keywords and PPI it uses, change its results, so install the versions CI uses, which `tools/critic-check --pins` prints:
 
 ```bash
-cpanm Perl::Critic@$(tools/critic-check --version)
+cpanm $(tools/critic-check --pins)
 ```
 
 `tools/critic-check` lists each violation with its file, line and policy. Fix the code, or change `.perlcriticrc` in the same pull request when a policy does not fit, with a comment saying why. The `lint` check runs it on pull requests, after the perltidy check.
