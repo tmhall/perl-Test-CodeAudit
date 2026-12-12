@@ -1006,13 +1006,15 @@ L<Test::Fixme> runs one fixed audit: it fails on comments such as FIXME.
 
 =head1 AUTHOR
 
-Miller Hall
+Miller Hall E<lt>tmhall@cpan.orgE<gt>
 
 =head1 COPYRIGHT AND LICENSE
 
-This software is copyright (c) 2026 by Miller Hall.
+This software is copyright (c) 2026 by Miller Hall E<lt>tmhall@cpan.orgE<gt>.
 
 This library is free software; you can redistribute it and/or modify it under
 the same terms as Perl itself.
+
+See L<https://dev.perl.org/licenses/>
 
 =cut
