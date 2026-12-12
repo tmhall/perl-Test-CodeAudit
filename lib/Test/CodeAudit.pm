@@ -993,8 +993,16 @@ A file that can't be read makes the assertion die.
 
 =head1 SEE ALSO
 
-L<Perl::Critic::Policy::Modules::ProhibitEvilModules>, L<Test::Fixme>,
-L<Test::File::Contents>, L<Test::More>, L<Test::Builder>, L<Exporter::Tiny>
+L<Perl::Critic> is the better tool for most rules, because it parses Perl
+rather than searching text. To ban a module, use
+L<Perl::Critic::Policy::Modules::ProhibitEvilModules>, which can say what to
+use instead, and L<Test::Perl::Critic> to run it from your tests.
+
+Reach for Test::CodeAudit when a rule matters now and finding or writing a
+policy for it would take too long. A regular expression is less exact than a
+parser, but it gets the rule in place in minutes.
+
+L<Test::Fixme> runs one fixed audit: it fails on comments such as FIXME.
 
 =head1 AUTHOR
 
