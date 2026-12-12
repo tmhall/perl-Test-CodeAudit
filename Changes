@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.041  2026-12-12
+    [Changed]
+      - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better tool
+        and when Test::CodeAudit is, and drop modules that aren't related (#171)
+
 0.040  2026-12-11
     [Changed]
       - Give the POD's sentence on unreadable files its own paragraph (#168)
