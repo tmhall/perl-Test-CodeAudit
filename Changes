@@ -1,5 +1,10 @@
 Revision history for Test-CodeAudit
 
+0.042  2026-12-12
+    [Changed]
+      - Give the author's CPAN address in the POD and Makefile.PL, and link
+        to the Perl licenses from COPYRIGHT AND LICENSE (#174)
+
 0.041  2026-12-12
     [Changed]
       - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better tool
