@@ -8,6 +8,9 @@ Revision history for Test-CodeAudit
       - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better
         tool and when Test::CodeAudit is, and drop modules that aren't
         related (#171)
+    [Internal]
+      - Ship a short CONTRIBUTING.md, with a paragraph on using AI tools
+        (#175, #180)
 
 0.040  2026-12-12
     [Changed]
