@@ -3,7 +3,8 @@
 Report bugs and ask for features at
 <https://github.com/tmhall/perl-Test-CodeAudit/issues>.
 
-Pull requests are welcome at <https://github.com/tmhall/perl-Test-CodeAudit>.
+Pull requests are welcome at
+<https://github.com/tmhall/perl-Test-CodeAudit>.
 For anything bigger than a small fix, open an issue first, so we can agree on
 the approach before you spend time on it. A test that shows the change is
 welcome.
