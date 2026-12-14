@@ -4,7 +4,7 @@ use 5.008001;
 use strict;
 use warnings;
 
-our $VERSION = '0.042';
+our $VERSION = '0.043';
 
 BEGIN {
     ## no critic (Modules::ProhibitAutomaticExportation ClassHierarchies::ProhibitExplicitISA Variables::RequireLocalizedPunctuationVars)
@@ -991,6 +991,11 @@ C<\r>. UTF-16 or UTF-32 without a BOM isn't recognized.
 
 A file that can't be read makes the assertion die.
 
+=head1 ENVIRONMENT
+
+C<TEST_CODEAUDIT_FIND_ROOT> set to 1 turns on C<find_root> where neither the
+call nor a default gives it, as L</RELATIVE PATHS> describes.
+
 =head1 SEE ALSO
 
 L<Perl::Critic> is the better tool for most rules, because it parses Perl
@@ -1003,6 +1008,14 @@ policy for it would take too long. A regular expression is less exact than a
 parser, but it gets the rule in place in minutes.
 
 L<Test::Fixme> runs one fixed audit: it fails on comments such as FIXME.
+
+=head1 SUPPORT
+
+Report bugs at L<https://github.com/tmhall/perl-Test-CodeAudit/issues>.
+
+=head1 SOURCE
+
+L<https://github.com/tmhall/perl-Test-CodeAudit>
 
 =head1 AUTHOR
 
