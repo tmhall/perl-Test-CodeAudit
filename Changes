@@ -5,8 +5,9 @@ Revision history for Test-CodeAudit
       - Add ENVIRONMENT, SUPPORT and SOURCE sections to the POD (#177)
       - Give the author's CPAN address in the POD and Makefile.PL, and link
         to the Perl licenses from COPYRIGHT AND LICENSE (#174)
-      - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better tool
-        and when Test::CodeAudit is, and drop modules that aren't related (#171)
+      - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better
+        tool and when Test::CodeAudit is, and drop modules that aren't
+        related (#171)
 
 0.040  2026-12-12
     [Changed]
@@ -15,11 +16,11 @@ Revision history for Test-CodeAudit
         distribution's, and drop details of how exclude_paths and skip_named
         match (#166)
     [Fixed]
-      - Skip the Unicode normalization test where a file can't be named in NFD,
-        as on some Windows code pages (#164)
+      - Skip the Unicode normalization test where a file can't be named in
+        NFD, as on some Windows code pages (#164)
     [Internal]
-      - Pin the B::Keywords and PPI that Perl::Critic uses in the lint job, and
-        warn when the local ones differ (#162)
+      - Pin the B::Keywords and PPI that Perl::Critic uses in the lint job,
+        and warn when the local ones differ (#162)
 
 0.036  2026-12-10
     [Changed]
