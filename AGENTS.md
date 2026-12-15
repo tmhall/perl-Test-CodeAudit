@@ -25,8 +25,9 @@ and `make disttest`.
 
 - **Perl 5.8.1 and up.** No `//`, `say` or `use parent`. `re::is_regexp` and
   `regexp_pattern` don't exist on 5.8, so the module has stand-ins for them.
-  `Makefile.PL` keeps META at meta-spec 1.4 and folds `TEST_REQUIRES` into
-  `PREREQ_PM` for old MakeMaker; keep both.
+  `Makefile.PL` gives MakeMaker before 6.68 meta-spec 1.4, since meta-spec 2
+  drops every prerequisite from its MYMETA, and folds `TEST_REQUIRES` into
+  `PREREQ_PM` before 6.64; keep both.
 - **`MANIFEST` is kept by hand.** A new file goes in `MANIFEST` or
   `MANIFEST.SKIP`, or the `distcheck` step fails.
 - **Tests use only `code_audit_ok` and what it reports.** `xt/self-audit.t`
