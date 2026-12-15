@@ -1,6 +1,6 @@
 Revision history for Test-CodeAudit
 
-0.043  Not Released
+0.043  2026-12-15
     [Changed]
       - Add ENVIRONMENT, SUPPORT and SOURCE sections to the POD (#177)
       - Give the author's CPAN address in the POD and Makefile.PL, and link
