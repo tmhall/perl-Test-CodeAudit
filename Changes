@@ -2,8 +2,7 @@ Revision history for Test-CodeAudit
 
 0.044  Not Released
     [Internal]
-      - Give the repository its web page and type in META, so MetaCPAN links
-        to GitHub's page (#186)
+      - Give the repository its web page and type in META (#186)
 
 0.043  2026-12-15
     [Changed]
