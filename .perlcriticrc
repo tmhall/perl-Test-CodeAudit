@@ -9,9 +9,10 @@ program-extensions = .pl .t
 # die and warn are the app's own messages, not errors from a caller's misuse
 [-ErrorHandling::RequireCarping]
 
-# pod2usage exits
+# pod2usage exits; ->throw dies
 [Subroutines::RequireFinalReturn]
-terminal_funcs = pod2usage
+terminal_funcs   = pod2usage
+terminal_methods = throw
 
 # Disabling only a named warning category, such as no warnings 'redefine', is deliberate
 [TestingAndDebugging::ProhibitNoWarnings]
