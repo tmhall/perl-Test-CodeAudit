@@ -48,8 +48,34 @@ jobs:
               echo "::error::issue #$issue from branch $BRANCH is $state; reopen it, or open a new issue for follow-up work"
               status=1
           fi
-          # Every commit in the pull request, except merges, names the issue;
-          # fixup!, squash! and amend! prefixes are allowed as in the hook
+          # The sub-issues of the issue, at any depth: work split into
+          # sub-issues is merged into the issue's branch, bringing their commits
+          sub_issues=()
+          to_visit=("$issue")
+          while [ ${#to_visit[@]} -gt 0 ]; do
+              parent=${to_visit[0]}
+              to_visit=("${to_visit[@]:1}")
+              if ! children=$(gh api "repos/$GITHUB_REPOSITORY/issues/$parent/sub_issues" \
+                      --paginate --jq '.[].number'); then
+                  echo "::error::could not list the sub-issues of #$parent"
+                  exit 1
+              fi
+              for child in $children; do
+                  if [[ " $issue ${sub_issues[*]} " != *" $child "* ]]; then
+                      sub_issues+=("$child")
+                      to_visit+=("$child")
+                  fi
+              done
+          done
+          allowed=" $issue ${sub_issues[*]} "
+          expected="'Issue #$issue '"
+          if [ ${#sub_issues[@]} -gt 0 ]; then
+              sub_issue_list=$(printf ', #%s' "${sub_issues[@]}")
+              expected+=", or 'Issue #<n> ' for a sub-issue (${sub_issue_list:2})"
+          fi
+          # Every commit in the pull request, except merges, names the issue
+          # or one of its sub-issues; fixup!, squash! and amend! prefixes are
+          # allowed as in the hook
           while IFS= read -r line; do
               sha=${line%% *}
               subject=${line#* }
@@ -57,8 +83,9 @@ jobs:
               while [[ $s =~ ^(fixup|squash|amend)!\ (.*)$ ]]; do
                   s=${BASH_REMATCH[2]}
               done
-              if [[ ! $s =~ ^Issue\ \#$issue\ [^[:space:]] ]]; then
-                  echo "::error::commit ${sha:0:7} must start with 'Issue #$issue ': $subject"
+              if [[ ! $s =~ ^Issue\ \#([0-9]+)\ [^[:space:]] ]] \
+                      || [[ $allowed != *" ${BASH_REMATCH[1]} "* ]]; then
+                  echo "::error::commit ${sha:0:7} must start with $expected: $subject"
                   status=1
               fi
           done < <(git log --no-merges --format='%H %s' "$BASE_SHA..$HEAD_SHA")
