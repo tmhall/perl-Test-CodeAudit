@@ -7,11 +7,11 @@ Revision history for Test-CodeAudit
 0.043  2026-12-15
     [Changed]
       - Add ENVIRONMENT, SUPPORT and SOURCE sections to the POD (#177)
-      - Give the author's CPAN address in the POD and Makefile.PL, and link
-        to the Perl licenses from COPYRIGHT AND LICENSE (#174)
       - Rewrite the POD's SEE ALSO to say when Perl::Critic is the better
         tool and when Test::CodeAudit is, and drop modules that aren't
         related (#171)
+      - Give the author's CPAN address in the POD and Makefile.PL, and link
+        to the Perl licenses from COPYRIGHT AND LICENSE (#174)
     [Internal]
       - Ship a short CONTRIBUTING.md, with a paragraph on using AI tools
         (#175, #180, #182)
@@ -61,9 +61,9 @@ Revision history for Test-CodeAudit
     [Internal]
       - Test every Perl, and Windows, on each push, and merge with
         GitHub's auto-merge in place of the merge-when-green label (#135)
-      - Name lint.yml in the pre-commit hook's comment (#145)
       - Uploaded first as 0.031-TRIAL, then as stable the same day with no
         changes (#173)
+      - Name lint.yml in the pre-commit hook's comment (#145)
 
 0.026  2026-12-09 (TRIAL RELEASE)
     [Added]
