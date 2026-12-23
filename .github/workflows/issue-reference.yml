@@ -26,8 +26,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          if [[ ! $BRANCH =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
-              echo "::error::branch '$BRANCH' is not an issue branch; name it issue-<number>-<short-name>, such as issue-48-github-enforcement"
+          if [[ ! $BRANCH =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9.-]*$ ]]; then
+              echo "::error::branch '$BRANCH' is not an issue branch; name it issue-<number>-<short-name>, with only lowercase letters, digits, hyphens and periods in the short name, such as issue-48-github-enforcement"
               exit 1
           fi
           issue=${BASH_REMATCH[1]}

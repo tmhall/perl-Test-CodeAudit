@@ -67,8 +67,8 @@ if [ -z "$branch" ]; then
     exit 1
 fi
 
-if [[ ! $branch =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9-]*$ ]]; then
-    echo "commit-msg: '$branch' is not an issue branch; commit on one named issue-<number>-<short-name>" >&2
+if [[ ! $branch =~ ^issue-([0-9]+)-[a-z0-9][a-z0-9.-]*$ ]]; then
+    echo "commit-msg: '$branch' is not an issue branch; commit on one named issue-<number>-<short-name>, with only lowercase letters, digits, hyphens and periods in the short name" >&2
     exit 1
 fi
 issue=${BASH_REMATCH[1]}
