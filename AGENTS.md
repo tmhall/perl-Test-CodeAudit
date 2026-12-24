@@ -15,9 +15,10 @@ tools/critic-check
 ```
 
 CI runs all four, and also checks that the branch and each commit name an
-issue (`issue-<n>-<name>`, `Issue #<n> ...`). `xt/changes.t` needs
-CPAN::Changes. CI tests every Perl from 5.8 to the latest on Linux, and 5.24
-and the latest on Windows; `xt` runs on the latest Linux Perl only. A test
+issue (`issue-<n>-<name>`, `Issue #<n> ...`), and that no such issue has
+shipped in an earlier release: more work on one that has goes in a new issue.
+`xt/changes.t` needs CPAN::Changes. CI tests every Perl from 5.8 to the
+latest on Linux, and 5.24 and the latest on Windows; `xt` runs on the latest Linux Perl only. A test
 run that passes but writes to stderr fails CI. CI also runs `make distcheck`
 and `make disttest`.
 

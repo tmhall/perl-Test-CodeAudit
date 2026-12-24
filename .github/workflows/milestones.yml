@@ -1,0 +1,40 @@
+name: milestones
+
+# After each merge, puts the pull requests and issues whose code is on main
+# but in no release yet in the milestone named for the next version. It goes
+# by commit, so each run also picks up whatever an earlier one missed or
+# failed on; a failed run blocks nothing. Without a v* tag, or a Not Released
+# entry at the top of Changes, it does nothing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The repository's default token is read-only
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+# One at a time, so two merges close together don't both create the milestone.
+# A waiting run may be replaced by a later one, which does its work too
+concurrency:
+  group: milestones
+
+jobs:
+  milestones:
+    # Only saves minutes: a private repository has no release to find
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      # main as it is now, not as it was at the merge, with every tag
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set the milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release-issues.pl set-milestones
