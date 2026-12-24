@@ -49,14 +49,15 @@ jobs:
               status=1
           fi
           # The sub-issues of the issue, at any depth: work split into
-          # sub-issues is merged into the issue's branch, bringing their commits
+          # sub-issues is merged into the issue's branch, bringing their commits.
+          # One in another repository is skipped: its commits merge there
           sub_issues=()
           to_visit=("$issue")
           while [ ${#to_visit[@]} -gt 0 ]; do
               parent=${to_visit[0]}
               to_visit=("${to_visit[@]:1}")
               if ! children=$(gh api "repos/$GITHUB_REPOSITORY/issues/$parent/sub_issues" \
-                      --paginate --jq '.[].number'); then
+                      --paginate --jq '.[] | select(.repository_url | endswith("/repos/" + env.GITHUB_REPOSITORY)) | .number'); then
                   echo "::error::could not list the sub-issues of #$parent"
                   exit 1
               fi
