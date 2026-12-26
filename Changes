@@ -1,11 +1,10 @@
 Revision history for Test-CodeAudit
 
 0.044  Not Released
-    [Changed]
-      - Add a security policy, SECURITY.md, that says how to report a
-        vulnerability privately, and link to it from the POD (#201)
+    [Added]
+      - SECURITY.md says how to report a vulnerability privately (#201)
     [Internal]
-      - Give the repository its web page and type in META (#186)
+      - META links to the repository's web page (#186)
 
 0.043  2026-12-15
     [Changed]
