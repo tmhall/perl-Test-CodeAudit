@@ -1,7 +1,7 @@
 name: lint
 
-# perltidy and Perl::Critic in one job: each takes well under a minute, less
-# than starting a second runner
+# perltidy and Perl::Critic in one job: installing Perl::Critic takes most of
+# the time, so a job for each would save little
 
 on:
   pull_request:
@@ -24,13 +24,29 @@ jobs:
       # The versions are pinned in tools/tidy-check and tools/critic-check,
       # since perltidy's output changes between releases, and new releases of
       # Perl::Critic, or of the B::Keywords and PPI it uses, change its results
+      #
+      # cpanm gets each pin as a URL, not as Module@version: when a pinned
+      # version isn't the latest, cpanm looks for it on backpan.perl.org, and
+      # then downloads everything else from there too, over a second each.
+      # cpanm itself comes from CPAN because apt-get takes 16 seconds
       - name: Install Perl::Tidy and Perl::Critic
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq cpanminus
-          cpanm --notest --local-lib "$HOME/perl5" \
-              "Perl::Tidy@$(tools/tidy-check --version)" \
-              $(tools/critic-check --pins)
+          cpan_url() {
+              curl -fsS --retry 3 "https://fastapi.metacpan.org/v1/download_url/${1%@*}?version===${1#*@}" |
+                  jq -er .download_url
+          }
+
+          url=$(cpan_url App::cpanminus@1.7049)
+          mkdir "$HOME/cpanm"
+          curl -fsSL --retry 3 "$url" | tar -xz -C "$HOME/cpanm" --strip-components=1
+
+          urls=()
+          for pin in "Perl::Tidy@$(tools/tidy-check --version)" $(tools/critic-check --pins); do
+              url=$(cpan_url "$pin")
+              urls+=("$url")
+          done
+          perl "$HOME/cpanm/bin/cpanm" --notest --local-lib "$HOME/perl5" "${urls[@]}"
+
           echo "$HOME/perl5/bin" >> "$GITHUB_PATH"
           echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
 
