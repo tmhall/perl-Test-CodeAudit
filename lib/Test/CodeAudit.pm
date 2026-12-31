@@ -1011,7 +1011,7 @@ L<Test::Fixme> runs one fixed audit: it fails on comments such as FIXME.
 
 =head1 SUPPORT
 
-Report bugs at L<https://github.com/tmhall/perl-Test-CodeAudit/issues>.  Report
+Report bugs at L<https://github.com/tmhall/perl-Test-CodeAudit/issues>. Report
 security vulnerabilities as
 L<https://github.com/tmhall/perl-Test-CodeAudit/security/policy> says.
 
