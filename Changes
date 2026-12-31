@@ -5,6 +5,7 @@ Revision history for Test-CodeAudit
       - SECURITY.md says how to report a vulnerability privately (#201)
     [Internal]
       - META links to the repository's web page (#186)
+      - Put one space between the sentences of SUPPORT in the POD (#210)
 
 0.043  2026-12-15
     [Changed]
