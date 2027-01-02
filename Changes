@@ -6,6 +6,8 @@ Revision history for Test-CodeAudit
     [Internal]
       - META links to the repository's web page (#186)
       - Put one space between the sentences of SUPPORT in the POD (#210)
+      - Remove the Makefile.PL code that kept lib/.perlcrc from being
+        installed (#213)
 
 0.043  2026-12-15
     [Changed]
