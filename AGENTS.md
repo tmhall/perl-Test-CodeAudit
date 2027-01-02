@@ -52,8 +52,6 @@ and `make disttest`.
   real path on a Windows Perl with no inodes. Its tests spell names in
   another case or Unicode normalization, and skip where the file system
   can't make such a name.
-- **`lib/.perlcrc`** is perlc's configuration for this repository.
-  `MY::libscan` in `Makefile.PL` keeps it from being installed.
 - **`README.md`** repeats the POD's description and SYNOPSIS by hand; change
   them together.
 

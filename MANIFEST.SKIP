@@ -6,7 +6,7 @@
 ^\.gitignore$
 ^\.perlcriticrc$
 ^\.perltidyrc$
-/\.perlcrc$
+\.perlcrc$
 ^AGENTS\.md$
 ^CLAUDE\.md$
 ^tools/
